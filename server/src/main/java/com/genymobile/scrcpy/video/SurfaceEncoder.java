@@ -117,6 +117,7 @@ public class SurfaceEncoder implements AsyncProcessor {
                 if (captureControl.isPaused()) {
                     // Nothing is captured nor encoded until the client resumes the video
                     Ln.i("Video paused");
+                    capture.pause();
                     try {
                         captureControl.waitWhilePaused();
                     } catch (InterruptedException e) {

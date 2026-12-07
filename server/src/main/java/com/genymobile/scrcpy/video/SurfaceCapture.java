@@ -64,6 +64,13 @@ public abstract class SurfaceCapture {
      *
      * @return the video size
      */
+    /**
+     * Called while the video is paused (after {@link #stop()}), to release what is not needed until the next {@link #start(Surface)}.
+     */
+    public void pause() {
+        // do nothing by default
+    }
+
     public abstract Size getSize();
 
     /**

@@ -183,6 +183,19 @@ public class ScreenCapture extends SurfaceCapture {
     }
 
     @Override
+    public void pause() {
+        // The display mirroring the screen is recreated by start()
+        if (display != null) {
+            SurfaceControl.destroyDisplay(display);
+            display = null;
+        }
+        if (virtualDisplay != null) {
+            virtualDisplay.release();
+            virtualDisplay = null;
+        }
+    }
+
+    @Override
     public void release() {
         displayMonitor.stopAndRelease();
 
