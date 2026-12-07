@@ -114,6 +114,21 @@ public class SurfaceEncoder implements AsyncProcessor {
                     retainedResetReasons = 0;
                 }
 
+                if (captureControl.isPaused()) {
+                    // Nothing is captured nor encoded until the client resumes the video
+                    Ln.i("Video paused");
+                    try {
+                        captureControl.waitWhilePaused();
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                    Ln.i("Video resumed");
+                    // Preserve the reasons, and handle any reset requested meanwhile (termination, display changes)
+                    retainedResetReasons = resetReasons & ~CaptureControl.RESET_REASON_PAUSED;
+                    alive = !stopped.get();
+                    continue;
+                }
+
                 capture.prepare();
                 Size size = capture.getSize();
 

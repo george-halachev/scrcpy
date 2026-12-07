@@ -99,6 +99,10 @@ struct sc_screen {
     AVFrame *resume_frame;
 
     bool disconnected;
+
+    // The device stops capturing and encoding while the window is hidden or
+    // minimized
+    bool video_paused;
     bool disconnect_started;
     struct sc_disconnect disconnect;
 

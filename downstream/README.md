@@ -1,0 +1,30 @@
+# Downstream changes
+
+This fork is the upstream release tag plus the commits on `master` that are not
+upstream.
+
+## Changes
+
+- **Pause video while the window is hidden or minimized.** The client sends a new
+  control message (`SET_VIDEO_PAUSED`, type 23) on SDL window hidden/minimized and
+  shown/restored events. The server then stops the capture and the encoder and
+  waits; on resume it starts a new encoding session (about 0.16 s to a new picture
+  over Wi-Fi, versus about 1 s for a new scrcpy session). Nothing is captured,
+  encoded or sent while paused.
+
+## Build (Windows)
+
+From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:
+
+    OFFICIAL=<official release dir> downstream/build-windows.sh <output dir>
+
+`OFFICIAL` reuses the official release's FFmpeg/SDL/libusb DLLs (same major
+versions) instead of copying MSYS2's FFmpeg and its ~140 MB of dependencies.
+
+## Updating to a new upstream release
+
+    git fetch upstream --tags
+    git rebase --onto vX.Y.Z <previous tag> master
+    git push --force-with-lease origin master
+
+Then rebuild, with the new official release as `OFFICIAL`.

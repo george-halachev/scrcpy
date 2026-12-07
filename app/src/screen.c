@@ -525,6 +525,7 @@ sc_screen_init(struct sc_screen *screen,
     screen->resume_frame = NULL;
     screen->orientation = SC_ORIENTATION_0;
     screen->disconnected = false;
+    screen->video_paused = false;
     screen->disconnect_started = false;
 
     screen->video = params->video;
@@ -1168,6 +1169,24 @@ sc_disconnect_on_timeout(struct sc_disconnect *d, void *userdata) {
     (void) ok; // ignore failure
 }
 
+static void
+sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
+    if (!screen->video || !screen->controller || screen->disconnected
+            || screen->video_paused == paused) {
+        return;
+    }
+
+    screen->video_paused = paused;
+
+    struct sc_control_msg msg;
+    msg.type = SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED;
+    msg.set_video_paused.paused = paused;
+
+    if (!sc_controller_push_msg(screen->controller, &msg)) {
+        LOGW("Could not request 'set video paused'");
+    }
+}
+
 void
 sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
     switch (event->type) {
@@ -1206,7 +1225,15 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
             sc_screen_on_resize(screen, &event->window);
             return;
 #endif
+        case SDL_EVENT_WINDOW_HIDDEN:
+        case SDL_EVENT_WINDOW_MINIMIZED:
+            sc_screen_set_video_paused(screen, true);
+            return;
+        case SDL_EVENT_WINDOW_SHOWN:
+            sc_screen_set_video_paused(screen, false);
+            return;
         case SDL_EVENT_WINDOW_RESTORED:
+            sc_screen_set_video_paused(screen, false);
             if (screen->video && is_windowed(screen)) {
                 apply_pending_resize(screen);
                 sc_screen_render(screen, true);

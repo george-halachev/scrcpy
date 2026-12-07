@@ -64,6 +64,8 @@ public class ControlMessageReader {
                 return parseResizeDisplay();
             case ControlMessage.TYPE_SCAN_FILE:
                 return parseScanFile();
+            case ControlMessage.TYPE_SET_VIDEO_PAUSED:
+                return ControlMessage.createSetVideoPaused(dis.readBoolean());
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }
