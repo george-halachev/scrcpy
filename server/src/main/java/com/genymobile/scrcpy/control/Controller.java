@@ -778,7 +778,8 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }
         Thread waiter = new Thread(() -> {
             try {
-                while (ServiceManager.getWindowManager().isKeyguardLocked()) {
+                Ln.d("Clipboard: waiting for the device to be unlocked");
+                while (com.genymobile.scrcpy.wrappers.WindowManager.isDeviceLocked()) {
                     SystemClock.sleep(500);
                 }
             } finally {
@@ -789,7 +790,10 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     pendingClipboardWaiter = false;
                 }
                 if (latest != null) {
-                    setClipboard(latest, false, ControlMessage.SEQUENCE_INVALID);
+                    Ln.d("Clipboard: device unlocked, setting the pending text");
+                    if (!setClipboard(latest, false, ControlMessage.SEQUENCE_INVALID)) {
+                        Ln.d("Clipboard: not set (unchanged or failed)");
+                    }
                 }
             }
         }, "clipboard-when-unlocked");

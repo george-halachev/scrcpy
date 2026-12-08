@@ -12,6 +12,14 @@
 #include "util/log.h"
 #include "util/sdl.h"
 
+#ifdef _WIN32
+# include <windows.h>
+static DWORD sc_clipboard_seq;
+static Uint32 SDLCALL
+sc_screen_clipboard_poll_cb(void *userdata, SDL_TimerID timer_id,
+                            Uint32 interval);
+#endif
+
 static void
 sc_screen_wake_and_unlock(struct sc_screen *screen);
 
@@ -597,6 +605,12 @@ sc_screen_init(struct sc_screen *screen,
     screen->clipboard_to_device = params->clipboard_to_device;
     screen->clipboard_timer = 0;
     screen->clipboard_last_sent = NULL;
+#ifdef _WIN32
+    if (screen->clipboard_to_device != SC_CLIPBOARD_TO_DEVICE_OFF) {
+        sc_clipboard_seq = GetClipboardSequenceNumber(); // not the current one
+        SDL_AddTimer(300, sc_screen_clipboard_poll_cb, NULL);
+    }
+#endif
     screen->unlock_pin[0] = '\0';
     if (params->unlock_pin_file) {
         sc_screen_read_unlock_pin(screen, params->unlock_pin_file);
@@ -1255,6 +1269,34 @@ sc_disconnect_on_timeout(struct sc_disconnect *d, void *userdata) {
     (void) ok; // ignore failure
 }
 
+#ifdef _WIN32
+// SDL reports clipboard changes on Windows only when its window has the focus
+// (it checks on activation), so a hidden or unfocused window would miss them:
+// watch the Windows clipboard sequence number instead.
+
+static Uint32 SDLCALL
+sc_screen_clipboard_poll_cb(void *userdata, SDL_TimerID timer_id,
+                            Uint32 interval) {
+    (void) userdata;
+    (void) timer_id;
+    DWORD seq = GetClipboardSequenceNumber();
+    if (seq != sc_clipboard_seq) {
+        sc_clipboard_seq = seq;
+        // Ignore the changes made by scrcpy itself (device clipboard copied to
+        // the computer)
+        DWORD pid = 0;
+        HWND owner = GetClipboardOwner();
+        if (owner) {
+            GetWindowThreadProcessId(owner, &pid);
+        }
+        if (pid != GetCurrentProcessId()) {
+            sc_push_event(SC_EVENT_CLIPBOARD_CHANGED);
+        }
+    }
+    return interval; // repeat
+}
+#endif
+
 static Uint32 SDLCALL
 sc_screen_clipboard_timer_cb(void *userdata, SDL_TimerID timer_id,
                              Uint32 interval) {
@@ -1458,10 +1500,18 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
             sc_screen_render(screen, true);
             return;
         case SDL_EVENT_CLIPBOARD_UPDATE:
+#ifdef _WIN32
+            // Handled by sc_screen_clipboard_poll_cb()
+            return;
+#endif
             // owner: the clipboard was set by scrcpy itself (device clipboard
             // copied to the computer), nothing to send back
-            if (screen->clipboard_to_device != SC_CLIPBOARD_TO_DEVICE_OFF
-                    && !event->clipboard.owner) {
+            if (event->clipboard.owner) {
+                return;
+            }
+            // fall through
+        case SC_EVENT_CLIPBOARD_CHANGED:
+            if (screen->clipboard_to_device != SC_CLIPBOARD_TO_DEVICE_OFF) {
                 if (screen->clipboard_timer) {
                     SDL_RemoveTimer(screen->clipboard_timer);
                 }

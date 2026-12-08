@@ -42,6 +42,35 @@ public final class WindowManager {
         this.manager = manager;
     }
 
+    private static IInterface trustManager;
+    private static Method isDeviceLockedMethod;
+
+    /**
+     * Whether the device is locked (a credential is needed), as "dumpsys trust" reports it. Unlike isKeyguardLocked(),
+     * this stays true while the screen is off or dozing.
+     */
+    public static boolean isDeviceLocked() {
+        try {
+            if (isDeviceLockedMethod == null) {
+                trustManager = ServiceManager.getService("trust", "android.app.trust.ITrustManager");
+                for (Method method : trustManager.getClass().getMethods()) {
+                    if ("isDeviceLocked".equals(method.getName())) {
+                        isDeviceLockedMethod = method;
+                        break;
+                    }
+                }
+            }
+            if (isDeviceLockedMethod != null) {
+                // isDeviceLocked(int userId) or, since Android 14, isDeviceLocked(int userId, int deviceId)
+                Object[] args = isDeviceLockedMethod.getParameterTypes().length == 2 ? new Object[] {0, 0} : new Object[] {0};
+                return (boolean) isDeviceLockedMethod.invoke(trustManager, args);
+            }
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Ln.w("Could not get the device lock state: " + e);
+        }
+        return ServiceManager.getWindowManager().isKeyguardLocked();
+    }
+
     public boolean isKeyguardLocked() {
         try {
             return (boolean) manager.getClass().getMethod("isKeyguardLocked").invoke(manager);
