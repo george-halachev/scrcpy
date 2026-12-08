@@ -25,9 +25,9 @@ upstream.
 - **Wake and unlock on show.** `--wake-on-show` wakes the device when the window
   is shown or restored; `--unlock-pin-file=FILE` (implies it) also types the PIN
   if the keyguard is locked (control message `WAKE_AND_UNLOCK`, type 25). The
-  server does it in-process: wake, `dismissKeyguard`, 400 ms for the PIN pad
-  (200 ms was too short on a Galaxy S25+), then key injection. About 0.7 s from
-  show to unlocked, versus ~3 s with adb shell commands. After a failed attempt
+  server does it in-process: wake, `dismissKeyguard`, 300 ms for the PIN pad
+  (200 ms was too short on a Galaxy S25+; 300 ms passed 3 of 3), then key
+  injection. About 0.55 s from show to unlocked, versus ~3 s with adb shell commands. After a failed attempt
   it makes no other one in the session (wrong PINs count toward the lockout).
 
 - **MOD+r holds the rotation.** Upstream re-enables auto-rotation right after
@@ -35,6 +35,10 @@ upstream.
   the new orientation is now held until the video is paused (window hidden or
   minimized) or the session ends (via `CleanUp`, even on disconnection), and
   auto-rotation is restored only if it was enabled.
+
+- **`--pc-nav-keys`.** Home -> HOME, End -> screen off (locks), Shift+wheel ->
+  volume, injected over the control channel (instant, versus ~0.3 s for an
+  `adb shell input` per key).
 
 ## Build (Windows)
 
@@ -47,8 +51,11 @@ versions) instead of copying MSYS2's FFmpeg and its ~140 MB of dependencies.
 
 ## Updating to a new upstream release
 
-    git fetch upstream --tags
-    git rebase --onto vX.Y.Z <previous tag> master
-    git push --force-with-lease origin master
+    pwsh -File downstream\update-windows.ps1
 
-Then rebuild, with the new official release as `OFFICIAL`.
+It rebases `master` onto the latest upstream release tag and force-pushes it,
+downloads the official Windows release (for its DLLs), builds hidden at
+below-normal priority, and deploys into
+`D:\Software\Portable\Android-tools\scrcpy\custom` (see the script header for
+options). On a rebase conflict it stops: resolve, `git rebase --continue`, and
+rerun with `-NoRebase`.
