@@ -95,6 +95,7 @@ const struct scrcpy_options scrcpy_options_default = {
     .unlock_pin_file = NULL,
     .pc_nav_keys = false,
     .clipboard_to_device = SC_CLIPBOARD_TO_DEVICE_OFF,
+    .keyboard_languages = NULL,
     .mipmaps = true,
     .stay_awake = false,
     .force_adb_forward = false,

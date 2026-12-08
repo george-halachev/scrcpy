@@ -34,6 +34,7 @@ public final class ControlMessage {
     public static final int TYPE_SET_AUDIO_PAUSED = 24;
     public static final int TYPE_WAKE_AND_UNLOCK = 25;
     public static final int TYPE_SET_CLIPBOARD_WHEN_UNLOCKED = 26;
+    public static final int TYPE_SET_IME_SUBTYPE = 27;
 
     public static final long SEQUENCE_INVALID = 0;
 
@@ -181,6 +182,13 @@ public final class ControlMessage {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_SET_VIDEO_PAUSED;
         msg.on = paused;
+        return msg;
+    }
+
+    public static ControlMessage createSetImeSubtype(int hash) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_SET_IME_SUBTYPE;
+        msg.id = hash;
         return msg;
     }
 

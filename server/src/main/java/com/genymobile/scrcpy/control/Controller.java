@@ -405,6 +405,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 case ControlMessage.TYPE_SET_CLIPBOARD:
                     setClipboard(msg.getText(), msg.getPaste(), msg.getSequence());
                     return true;
+                case ControlMessage.TYPE_SET_IME_SUBTYPE:
+                    setImeSubtype(msg.getId());
+                    return true;
                 case ControlMessage.TYPE_SET_CLIPBOARD_WHEN_UNLOCKED:
                     setClipboardWhenUnlocked(msg.getText());
                     return true;
@@ -431,12 +434,14 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     return true;
                 case ControlMessage.TYPE_UHID_CREATE:
                     getUhidManager().open(msg.getId(), msg.getVendorId(), msg.getProductId(), msg.getText(), msg.getData());
+                    uhidDevices.put(msg.getId(), msg);
                     return true;
                 case ControlMessage.TYPE_UHID_INPUT:
                     getUhidManager().writeInput(msg.getId(), msg.getData());
                     return true;
                 case ControlMessage.TYPE_UHID_DESTROY:
                     getUhidManager().close(msg.getId());
+                    uhidDevices.remove(msg.getId());
                     return true;
                 case ControlMessage.TYPE_OPEN_HARD_KEYBOARD_SETTINGS:
                     openHardKeyboardSettings();
@@ -1031,6 +1036,43 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     // Auto-rotation disabled by MOD+r, to restore when the video is paused or on clean up
     private boolean autoRotationHeld;
 
+    // UHID devices (the keyboard of --keyboard=uhid) exist only while the video is not paused: a session kept
+    // hidden in the background would otherwise look like a permanently attached hardware keyboard, and the
+    // device would hide its on-screen keyboard. Recreated with the same parameters on resume.
+    private final java.util.Map<Integer, ControlMessage> uhidDevices = new java.util.HashMap<>();
+    private boolean uhidDetached;
+
+    private void setImeSubtype(int hash) {
+        // Switch the input method language (for example to match the computer keyboard layout); with a hardware
+        // keyboard, Android maps the keys with the layout chosen for that language
+        try {
+            com.genymobile.scrcpy.util.Settings.putValue(com.genymobile.scrcpy.util.Settings.TABLE_SECURE,
+                    "selected_input_method_subtype", String.valueOf(hash));
+            Ln.i("Input method subtype set: " + hash);
+        } catch (Exception e) {
+            Ln.w("Could not set the input method subtype: " + e.getMessage());
+        }
+    }
+
+    private void setUhidAttached(boolean attached) {
+        if (uhidDevices.isEmpty() || attached != uhidDetached) {
+            return;
+        }
+        for (ControlMessage m : uhidDevices.values()) {
+            if (attached) {
+                try {
+                    getUhidManager().open(m.getId(), m.getVendorId(), m.getProductId(), m.getText(), m.getData());
+                } catch (IOException e) {
+                    Ln.w("Could not recreate UHID device " + m.getId() + ": " + e.getMessage());
+                }
+            } else {
+                getUhidManager().close(m.getId());
+            }
+        }
+        uhidDetached = !attached;
+        Ln.i(attached ? "UHID devices attached" : "UHID devices detached");
+    }
+
     private static Process startBouncerLogcat() {
         // Only the lines logged from now on (-T with the current time)
         String now = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date());
@@ -1083,6 +1125,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     private void setVideoPaused(boolean paused) {
+        setUhidAttached(!paused);
         if (paused && autoRotationHeld) {
             autoRotationHeld = false;
             Device.restoreAutoRotation(0);

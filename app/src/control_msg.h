@@ -54,6 +54,7 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED,
     SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK,
     SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED,
+    SC_CONTROL_MSG_TYPE_SET_IME_SUBTYPE,
 };
 
 enum sc_copy_key {
@@ -137,6 +138,9 @@ struct sc_control_msg {
         struct {
             char *text; // owned, to be freed by free()
         } set_clipboard_when_unlocked;
+        struct {
+            int32_t hash;
+        } set_ime_subtype;
         struct {
             uint16_t width;
             uint16_t height;

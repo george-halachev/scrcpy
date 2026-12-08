@@ -843,6 +843,7 @@ aoa_complete:
             .unlock_pin_file = options->unlock_pin_file,
             .pc_nav_keys = options->pc_nav_keys,
             .clipboard_to_device = options->clipboard_to_device,
+            .keyboard_languages = options->keyboard_languages,
             .render_fit = options->render_fit,
             .orientation = options->display_orientation,
             .mipmaps = options->mipmaps,

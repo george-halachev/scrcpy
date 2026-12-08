@@ -37,6 +37,7 @@ enum {
     OPT_UNLOCK_PIN_FILE,
     OPT_PC_NAV_KEYS,
     OPT_CLIPBOARD_TO_DEVICE,
+    OPT_KEYBOARD_LANGUAGES,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -216,6 +217,17 @@ static const struct sc_option options[] = {
                 "and enter it when the window is shown or restored if the "
                 "device is locked. Implies --wake-on-show. After a failed "
                 "attempt, no other attempt is made in the session.",
+    },
+    {
+        .longopt_id = OPT_KEYBOARD_LANGUAGES,
+        .longopt = "keyboard-languages",
+        .argdesc = "map",
+        .text = "Follow the computer keyboard layout on the device (Windows): "
+                "comma-separated pairs of a Windows language id (hex) and the "
+                "device input method subtype hash to select for it, for "
+                "example \"0409:-613867059,0402:505986749\". With "
+                "--keyboard=uhid, Android maps the keys with the physical "
+                "layout chosen for that language.",
     },
     {
         .longopt_id = OPT_CLIPBOARD_TO_DEVICE,
@@ -2775,6 +2787,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_PC_NAV_KEYS:
                 opts->pc_nav_keys = true;
+                break;
+            case OPT_KEYBOARD_LANGUAGES:
+                opts->keyboard_languages = optarg;
                 break;
             case OPT_CLIPBOARD_TO_DEVICE:
                 if (!strcmp(optarg, "off")) {

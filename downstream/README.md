@@ -57,6 +57,19 @@ upstream.
   isDeviceLocked, as `dumpsys trust` reports it, checked every 500 ms while a
   text is pending; isKeyguardLocked reads false while the screen is dozing).
 
+- **Keyboard follows the computer layout.** `--keyboard-languages=0409:<hash>,...`
+  maps Windows language ids to device input method subtypes; on a keyboard
+  layout change (SDL_EVENT_KEYMAP_CHANGED), focus or resume, the client sends
+  `SET_IME_SUBTYPE` (type 27) and the server sets
+  `selected_input_method_subtype`. With `--keyboard=uhid`, Android maps the keys
+  with the physical layout chosen for that language (set once per language in
+  the device's Physical keyboard settings). Sent 0.4 s after the change, so it
+  wins over the device's own language shortcut (Left Alt+Shift).
+- **UHID devices only while shown.** The server detaches UHID devices while the
+  video is paused and recreates them on resume, so a session kept hidden does not
+  look like a permanently attached hardware keyboard (which hides the on-screen
+  keyboard).
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

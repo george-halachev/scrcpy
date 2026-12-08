@@ -125,6 +125,13 @@ struct sc_screen {
     enum sc_clipboard_to_device clipboard_to_device;
     SDL_TimerID clipboard_timer; // debounce
     char *clipboard_last_sent; // owned, to never send the same text twice
+
+    // Computer keyboard layout -> device input method subtype (--keyboard-languages)
+    unsigned keyboard_lang_count;
+    uint16_t keyboard_lang_ids[8];
+    int32_t keyboard_lang_hashes[8];
+    int64_t keyboard_lang_sent; // -1: none sent yet
+    SDL_TimerID keyboard_lang_timer;
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
@@ -174,6 +181,7 @@ struct sc_screen_params {
     const char *unlock_pin_file;
     bool pc_nav_keys;
     enum sc_clipboard_to_device clipboard_to_device;
+    const char *keyboard_languages;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;

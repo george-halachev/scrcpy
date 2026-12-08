@@ -1,7 +1,9 @@
 #include "screen.h"
 
 #include <assert.h>
+#include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <SDL3/SDL.h>
 
@@ -622,6 +624,27 @@ sc_screen_init(struct sc_screen *screen,
     screen->clipboard_to_device = params->clipboard_to_device;
     screen->clipboard_timer = 0;
     screen->clipboard_last_sent = NULL;
+    screen->keyboard_lang_count = 0;
+    screen->keyboard_lang_sent = -1;
+    screen->keyboard_lang_timer = 0;
+    if (params->keyboard_languages) {
+        // "0409:-613867059,0402:505986749"
+        const char *p = params->keyboard_languages;
+        while (*p && screen->keyboard_lang_count < 8) {
+            char *end;
+            unsigned long id = strtoul(p, &end, 16);
+            if (*end != ':') {
+                LOGW("Invalid --keyboard-languages: %s", params->keyboard_languages);
+                screen->keyboard_lang_count = 0;
+                break;
+            }
+            long hash = strtol(end + 1, &end, 10);
+            screen->keyboard_lang_ids[screen->keyboard_lang_count] = (uint16_t) id;
+            screen->keyboard_lang_hashes[screen->keyboard_lang_count] = (int32_t) hash;
+            screen->keyboard_lang_count++;
+            p = *end == ',' ? end + 1 : end;
+        }
+    }
 #ifdef _WIN32
     if (screen->clipboard_to_device != SC_CLIPBOARD_TO_DEVICE_OFF) {
         sc_clipboard_seq = GetClipboardSequenceNumber(); // not the current one
@@ -1315,6 +1338,63 @@ sc_screen_clipboard_poll_cb(void *userdata, SDL_TimerID timer_id,
 #endif
 
 static Uint32 SDLCALL
+sc_screen_keyboard_lang_timer_cb(void *userdata, SDL_TimerID timer_id,
+                                 Uint32 interval) {
+    (void) userdata;
+    (void) timer_id;
+    (void) interval;
+    sc_push_event(SC_EVENT_KEYBOARD_LANGUAGE);
+    return 0; // do not repeat
+}
+
+// Check the computer keyboard layout a moment later: the device may also switch
+// its language on the same shortcut (Left Alt+Shift); the absolute selection
+// sent afterwards wins.
+static void
+sc_screen_schedule_keyboard_language(struct sc_screen *screen, bool force) {
+    if (!screen->keyboard_lang_count || !screen->controller) {
+        return;
+    }
+    if (force) {
+        screen->keyboard_lang_sent = -1;
+    }
+    if (screen->keyboard_lang_timer) {
+        SDL_RemoveTimer(screen->keyboard_lang_timer);
+    }
+    screen->keyboard_lang_timer =
+        SDL_AddTimer(400, sc_screen_keyboard_lang_timer_cb, NULL);
+}
+
+static void
+sc_screen_send_keyboard_language(struct sc_screen *screen) {
+    screen->keyboard_lang_timer = 0;
+#ifdef _WIN32
+    if (screen->disconnected || screen->video_paused) {
+        return;
+    }
+    uint16_t langid = LOWORD((uintptr_t) GetKeyboardLayout(0));
+    for (unsigned i = 0; i < screen->keyboard_lang_count; ++i) {
+        if (screen->keyboard_lang_ids[i] != langid) {
+            continue;
+        }
+        int32_t hash = screen->keyboard_lang_hashes[i];
+        if (hash == screen->keyboard_lang_sent) {
+            return;
+        }
+        struct sc_control_msg msg;
+        msg.type = SC_CONTROL_MSG_TYPE_SET_IME_SUBTYPE;
+        msg.set_ime_subtype.hash = hash;
+        if (sc_controller_push_msg(screen->controller, &msg)) {
+            screen->keyboard_lang_sent = hash;
+            LOGI("Keyboard language %04x -> input method subtype %" PRIi32,
+                 langid, hash);
+        }
+        return;
+    }
+#endif
+}
+
+static Uint32 SDLCALL
 sc_screen_clipboard_timer_cb(void *userdata, SDL_TimerID timer_id,
                              Uint32 interval) {
     (void) userdata;
@@ -1488,6 +1568,8 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
 
     if (!paused) {
         sc_screen_wake_and_unlock(screen);
+        // The device keyboard (UHID) is recreated on resume
+        sc_screen_schedule_keyboard_language(screen, true);
     }
 }
 
@@ -1563,7 +1645,14 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
             if (!screen->video_paused) {
                 sc_screen_wake_and_unlock(screen);
             }
+            sc_screen_schedule_keyboard_language(screen, true);
             break; // not consumed (the input manager also handles focus)
+        case SDL_EVENT_KEYMAP_CHANGED:
+            sc_screen_schedule_keyboard_language(screen, false);
+            break;
+        case SC_EVENT_KEYBOARD_LANGUAGE:
+            sc_screen_send_keyboard_language(screen);
+            return;
         case SDL_EVENT_WINDOW_HIDDEN:
         case SDL_EVENT_WINDOW_MINIMIZED:
             sc_screen_set_video_paused(screen, true);

@@ -346,6 +346,7 @@ struct scrcpy_options {
     const char *unlock_pin_file;
     bool pc_nav_keys;
     enum sc_clipboard_to_device clipboard_to_device;
+    const char *keyboard_languages;
     bool mipmaps;
     bool stay_awake;
     bool force_adb_forward;
