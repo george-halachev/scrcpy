@@ -90,6 +90,7 @@ const struct scrcpy_options scrcpy_options_default = {
     .window_aspect_ratio_lock = true,
     .window_borderless = false,
     .start_hidden = false,
+    .audio_paused = false,
     .mipmaps = true,
     .stay_awake = false,
     .force_adb_forward = false,

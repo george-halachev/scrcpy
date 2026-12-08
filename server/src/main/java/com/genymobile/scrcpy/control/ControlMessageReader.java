@@ -66,6 +66,8 @@ public class ControlMessageReader {
                 return parseScanFile();
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 return ControlMessage.createSetVideoPaused(dis.readBoolean());
+            case ControlMessage.TYPE_SET_AUDIO_PAUSED:
+                return ControlMessage.createSetAudioPaused(dis.readBoolean());
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }

@@ -32,6 +32,7 @@ enum {
     OPT_WINDOW_HEIGHT,
     OPT_WINDOW_BORDERLESS,
     OPT_START_HIDDEN,
+    OPT_AUDIO_PAUSED,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -196,6 +197,13 @@ static const struct sc_option options[] = {
                 "The list of possible codec options is available in the "
                 "Android documentation: "
                 "<https://d.android.com/reference/android/media/MediaFormat>",
+    },
+    {
+        .longopt_id = OPT_AUDIO_PAUSED,
+        .longopt = "audio-paused",
+        .text = "Start with audio forwarding paused (the device keeps playing "
+                "its audio). Toggle it with MOD+a. Audio is also paused while "
+                "the window is hidden or minimized.",
     },
     {
         .longopt_id = OPT_AUDIO_DUP,
@@ -2721,6 +2729,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_START_HIDDEN:
                 opts->start_hidden = true;
+                break;
+            case OPT_AUDIO_PAUSED:
+                opts->audio_paused = true;
                 break;
             case OPT_PUSH_TARGET:
                 opts->push_target = optarg;

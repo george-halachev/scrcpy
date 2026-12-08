@@ -107,6 +107,10 @@ public final class AudioEncoder implements AsyncProcessor {
             ByteBuffer buffer = mediaCodec.getInputBuffer(task.index);
             int r = capture.read(buffer, bufferInfo);
             if (r <= 0) {
+                if (Thread.currentThread().isInterrupted()) {
+                    // Interrupted while paused (on close)
+                    throw new InterruptedException();
+                }
                 throw new IOException("Could not read audio: " + r);
             }
 
@@ -238,7 +242,9 @@ public final class AudioEncoder implements AsyncProcessor {
             inputThread = new Thread(() -> {
                 try {
                     inputThread(mediaCodecRef, capture);
-                } catch (IOException | InterruptedException e) {
+                } catch (InterruptedException e) {
+                    // expected on close
+                } catch (IOException e) {
                     Ln.e("Audio capture error", e);
                 } finally {
                     end();

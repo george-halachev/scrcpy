@@ -13,6 +13,7 @@ import com.genymobile.scrcpy.model.Size;
 import com.genymobile.scrcpy.util.Ln;
 import com.genymobile.scrcpy.util.LogUtils;
 import com.genymobile.scrcpy.video.CameraCapture;
+import com.genymobile.scrcpy.audio.PausableAudioCapture;
 import com.genymobile.scrcpy.video.CaptureControl;
 import com.genymobile.scrcpy.video.NewDisplayCapture;
 import com.genymobile.scrcpy.video.SurfaceCapture;
@@ -112,6 +113,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     // Used for resetting video encoding on RESET_VIDEO message or for sending camera controls
     private SurfaceCapture surfaceCapture;
 
+    // Used for pausing the audio on SET_AUDIO_PAUSED message
+    private PausableAudioCapture audioCapture;
+
     public Controller(ControlChannel controlChannel, CleanUp cleanUp, Options options) {
         this.camera = options.getVideoSource() == VideoSource.CAMERA;
         this.controlChannel = controlChannel;
@@ -173,6 +177,10 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 displayDataAvailable.notify();
             }
         }
+    }
+
+    public void setAudioCapture(PausableAudioCapture audioCapture) {
+        this.audioCapture = audioCapture;
     }
 
     public void setSurfaceCapture(SurfaceCapture surfaceCapture) {
@@ -339,6 +347,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 return true;
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 setVideoPaused(msg.getOn());
+                return true;
+            case ControlMessage.TYPE_SET_AUDIO_PAUSED:
+                if (audioCapture != null) {
+                    audioCapture.setPaused(msg.getOn());
+                }
                 return true;
             default:
                 // fall through

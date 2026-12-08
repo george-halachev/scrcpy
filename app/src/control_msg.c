@@ -188,6 +188,9 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
         case SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED:
             buf[1] = msg->set_video_paused.paused ? 1 : 0;
             return 2;
+        case SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED:
+            buf[1] = msg->set_audio_paused.paused ? 1 : 0;
+            return 2;
         case SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY:
             sc_write16be(&buf[1], msg->resize_display.width);
             sc_write16be(&buf[3], msg->resize_display.height);
@@ -342,6 +345,10 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
         case SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED:
             LOG_CMSG("set video paused %s",
                      msg->set_video_paused.paused ? "true" : "false");
+            break;
+        case SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED:
+            LOG_CMSG("set audio paused %s",
+                     msg->set_audio_paused.paused ? "true" : "false");
             break;
         case SC_CONTROL_MSG_TYPE_CAMERA_SET_TORCH:
             LOG_CMSG("camera set torch %s",

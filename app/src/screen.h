@@ -105,6 +105,12 @@ struct sc_screen {
     bool video_paused;
     // Do not show the window on the first frame (--start-hidden)
     bool start_hidden;
+
+    // Audio forwarding: paused by the user (MOD+a), and the state last sent
+    // to the device (also paused while the window is hidden)
+    bool audio;
+    bool audio_user_paused;
+    bool audio_sent_paused;
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
@@ -148,6 +154,8 @@ struct sc_screen_params {
     bool window_aspect_ratio_lock;
     bool window_borderless;
     bool start_hidden;
+    bool audio;
+    bool audio_paused;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;
@@ -182,6 +190,10 @@ sc_screen_destroy(struct sc_screen *screen);
 // screen_destroy()
 void
 sc_screen_hide_window(struct sc_screen *screen);
+
+// Toggle audio forwarding (MOD+a)
+void
+sc_screen_toggle_audio(struct sc_screen *screen);
 
 // toggle the fullscreen mode
 void

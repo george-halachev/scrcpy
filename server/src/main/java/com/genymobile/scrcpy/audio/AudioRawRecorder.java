@@ -47,6 +47,10 @@ public final class AudioRawRecorder implements AsyncProcessor {
             while (!Thread.currentThread().isInterrupted()) {
                 buffer.position(0);
                 int r = capture.read(buffer, bufferInfo);
+                if (r < 0 && Thread.currentThread().isInterrupted()) {
+                    // Interrupted while paused (on close)
+                    break;
+                }
                 if (r < 0) {
                     throw new IOException("Could not read audio: " + r);
                 }

@@ -527,6 +527,9 @@ sc_screen_init(struct sc_screen *screen,
     screen->disconnected = false;
     screen->video_paused = false;
     screen->start_hidden = params->start_hidden;
+    screen->audio = params->audio;
+    screen->audio_user_paused = params->audio_paused;
+    screen->audio_sent_paused = params->audio_paused;
     screen->disconnect_started = false;
 
     screen->video = params->video;
@@ -1179,6 +1182,38 @@ sc_disconnect_on_timeout(struct sc_disconnect *d, void *userdata) {
 }
 
 static void
+sc_screen_update_audio_paused(struct sc_screen *screen) {
+    if (!screen->audio || !screen->controller || screen->disconnected) {
+        return;
+    }
+
+    bool paused = screen->audio_user_paused || screen->video_paused;
+    if (paused == screen->audio_sent_paused) {
+        return;
+    }
+
+    struct sc_control_msg msg;
+    msg.type = SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED;
+    msg.set_audio_paused.paused = paused;
+
+    if (!sc_controller_push_msg(screen->controller, &msg)) {
+        LOGW("Could not request 'set audio paused'");
+        return;
+    }
+    screen->audio_sent_paused = paused;
+}
+
+void
+sc_screen_toggle_audio(struct sc_screen *screen) {
+    if (!screen->audio || !screen->controller) {
+        return;
+    }
+    screen->audio_user_paused = !screen->audio_user_paused;
+    LOGI("Audio forwarding %s", screen->audio_user_paused ? "off" : "on");
+    sc_screen_update_audio_paused(screen);
+}
+
+static void
 sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
     if (!screen->video || !screen->controller || screen->disconnected
             || screen->video_paused == paused) {
@@ -1194,6 +1229,8 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
     if (!sc_controller_push_msg(screen->controller, &msg)) {
         LOGW("Could not request 'set video paused'");
     }
+
+    sc_screen_update_audio_paused(screen);
 }
 
 void

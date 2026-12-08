@@ -51,6 +51,7 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY,
     SC_CONTROL_MSG_TYPE_SCAN_FILE,
     SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED,
+    SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED,
 };
 
 enum sc_copy_key {
@@ -125,6 +126,9 @@ struct sc_control_msg {
         struct {
             bool paused;
         } set_video_paused;
+        struct {
+            bool paused;
+        } set_audio_paused;
         struct {
             uint16_t width;
             uint16_t height;

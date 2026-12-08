@@ -7,6 +7,7 @@ import com.genymobile.scrcpy.audio.AudioEncoder;
 import com.genymobile.scrcpy.audio.AudioPlaybackCapture;
 import com.genymobile.scrcpy.audio.AudioRawRecorder;
 import com.genymobile.scrcpy.audio.AudioSource;
+import com.genymobile.scrcpy.audio.PausableAudioCapture;
 import com.genymobile.scrcpy.control.ControlChannel;
 import com.genymobile.scrcpy.control.Controller;
 import com.genymobile.scrcpy.device.DesktopConnection;
@@ -125,6 +126,11 @@ public final class Server {
                 } else {
                     audioCapture = new AudioPlaybackCapture(options.getAudioDup());
                 }
+                PausableAudioCapture pausableCapture = new PausableAudioCapture(audioCapture, options.getAudioPaused());
+                if (controller != null) {
+                    controller.setAudioCapture(pausableCapture);
+                }
+                audioCapture = pausableCapture;
 
                 Streamer audioStreamer = new Streamer(connection.getAudioFd(), audioCodec, options.getSendStreamMeta(), options.getSendFrameMeta());
                 AsyncProcessor audioRecorder;

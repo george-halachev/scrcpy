@@ -16,6 +16,12 @@ upstream.
   video paused, until something shows it (a script calling ShowWindow). For a
   session kept ready in the background: no window flash and no focus theft.
 
+- **Audio toggle.** `--audio-paused` starts with audio forwarding off (the device
+  keeps playing its audio); MOD+a toggles it (control message `SET_AUDIO_PAUSED`,
+  type 24). Audio also pauses while the window is hidden or minimized. While
+  paused, the server stops the audio capture (`PausableAudioCapture`), so with the
+  default "output" source the device plays normally.
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

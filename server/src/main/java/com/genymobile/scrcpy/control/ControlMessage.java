@@ -31,6 +31,7 @@ public final class ControlMessage {
     public static final int TYPE_RESIZE_DISPLAY = 21;
     public static final int TYPE_SCAN_FILE = 22;
     public static final int TYPE_SET_VIDEO_PAUSED = 23;
+    public static final int TYPE_SET_AUDIO_PAUSED = 24;
 
     public static final long SEQUENCE_INVALID = 0;
 
@@ -177,6 +178,13 @@ public final class ControlMessage {
     public static ControlMessage createSetVideoPaused(boolean paused) {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_SET_VIDEO_PAUSED;
+        msg.on = paused;
+        return msg;
+    }
+
+    public static ControlMessage createSetAudioPaused(boolean paused) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_SET_AUDIO_PAUSED;
         msg.on = paused;
         return msg;
     }
