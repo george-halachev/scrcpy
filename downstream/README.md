@@ -30,6 +30,12 @@ upstream.
   show to unlocked, versus ~3 s with adb shell commands. After a failed attempt
   it makes no other one in the session (wrong PINs count toward the lockout).
 
+- **MOD+r holds the rotation.** Upstream re-enables auto-rotation right after
+  rotating, so a phone held upright rotates straight back. On the main display,
+  the new orientation is now held until the video is paused (window hidden or
+  minimized) or the session ends (via `CleanUp`, even on disconnection), and
+  auto-rotation is restored only if it was enabled.
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

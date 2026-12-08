@@ -412,7 +412,17 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     return true;
                 case ControlMessage.TYPE_ROTATE_DEVICE:
                     int actionDisplayId = getActionDisplayId();
-                    if (actionDisplayId != Device.DISPLAY_ID_NONE) {
+                    if (actionDisplayId == 0) {
+                        // Hold the new orientation (otherwise auto-rotation immediately rotates it back to the physical
+                        // orientation) until the video is paused (window hidden) or the session ends
+                        boolean wasAuto = Device.rotateDeviceAndHold(0);
+                        if (wasAuto && !autoRotationHeld) {
+                            autoRotationHeld = true;
+                            if (cleanUp != null) {
+                                cleanUp.setRestoreAutoRotation(true);
+                            }
+                        }
+                    } else if (actionDisplayId != Device.DISPLAY_ID_NONE) {
                         Device.rotateDevice(actionDisplayId);
                     }
                     return true;
@@ -955,7 +965,17 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }, "unlock").start();
     }
 
+    // Auto-rotation disabled by MOD+r, to restore when the video is paused or on clean up
+    private boolean autoRotationHeld;
+
     private void setVideoPaused(boolean paused) {
+        if (paused && autoRotationHeld) {
+            autoRotationHeld = false;
+            Device.restoreAutoRotation(0);
+            if (cleanUp != null) {
+                cleanUp.setRestoreAutoRotation(false);
+            }
+        }
         if (surfaceCapture != null) {
             surfaceCapture.getCaptureControl().setPaused(paused);
         }

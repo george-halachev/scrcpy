@@ -195,6 +195,29 @@ public final class Device {
     }
 
     /**
+     * Set the screen rotation to the other orientation and keep it (auto-rotation stays disabled).
+     *
+     * @return {@code true} if auto-rotation was enabled (and must be restored by {@link #restoreAutoRotation(int)})
+     */
+    public static boolean rotateDeviceAndHold(int displayId) {
+        assert displayId != DISPLAY_ID_NONE;
+
+        WindowManager wm = ServiceManager.getWindowManager();
+        boolean accelerometerRotation = !wm.isRotationFrozen(displayId);
+
+        int currentRotation = getCurrentRotation(displayId);
+        int newRotation = (currentRotation & 1) ^ 1; // 0->1, 1->0, 2->1, 3->0
+        Ln.i("Device rotation requested: " + (newRotation == 0 ? "portrait" : "landscape") + " (held)");
+        wm.freezeRotation(displayId, newRotation);
+        return accelerometerRotation;
+    }
+
+    public static void restoreAutoRotation(int displayId) {
+        Ln.i("Restoring auto-rotation");
+        ServiceManager.getWindowManager().thawRotation(displayId);
+    }
+
+    /**
      * Disable auto-rotation (if enabled), set the screen rotation and re-enable auto-rotation (if it was enabled).
      */
     public static void rotateDevice(int displayId) {

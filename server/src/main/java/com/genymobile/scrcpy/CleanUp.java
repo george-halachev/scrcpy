@@ -24,8 +24,10 @@ public final class CleanUp {
 
     // Dynamic options
     private static final int PENDING_CHANGE_DISPLAY_POWER = 1 << 0;
+    private static final int PENDING_CHANGE_AUTO_ROTATION = 1 << 1;
     private int pendingChanges;
     private boolean pendingRestoreDisplayPower;
+    private boolean pendingRestoreAutoRotation;
 
     private Thread thread;
     private boolean interrupted;
@@ -144,6 +146,7 @@ public final class CleanUp {
         while (true) {
             int localPendingChanges;
             boolean localPendingRestoreDisplayPower;
+            boolean localPendingRestoreAutoRotation;
             synchronized (this) {
                 while (!interrupted && pendingChanges == 0) {
                     try {
@@ -157,10 +160,16 @@ public final class CleanUp {
                 }
                 localPendingChanges = pendingChanges;
                 localPendingRestoreDisplayPower = pendingRestoreDisplayPower;
+                localPendingRestoreAutoRotation = pendingRestoreAutoRotation;
                 pendingChanges = 0;
             }
             if ((localPendingChanges & PENDING_CHANGE_DISPLAY_POWER) != 0) {
                 out.write(localPendingRestoreDisplayPower ? 1 : 0);
+                out.flush();
+            }
+            if ((localPendingChanges & PENDING_CHANGE_AUTO_ROTATION) != 0) {
+                // 2 and 3 (0 and 1 are for the display power)
+                out.write(localPendingRestoreAutoRotation ? 3 : 2);
                 out.flush();
             }
         }
@@ -169,6 +178,12 @@ public final class CleanUp {
     public synchronized void setRestoreDisplayPower(boolean restoreDisplayPower) {
         pendingRestoreDisplayPower = restoreDisplayPower;
         pendingChanges |= PENDING_CHANGE_DISPLAY_POWER;
+        notify();
+    }
+
+    public synchronized void setRestoreAutoRotation(boolean restoreAutoRotation) {
+        pendingRestoreAutoRotation = restoreAutoRotation;
+        pendingChanges |= PENDING_CHANGE_AUTO_ROTATION;
         notify();
     }
 
@@ -205,16 +220,20 @@ public final class CleanUp {
         int restoreScreenOffTimeout = Integer.parseInt(args[4]);
         int restoreDisplayImePolicy = Integer.parseInt(args[5]);
 
-        // Dynamic option
+        // Dynamic options
         boolean restoreDisplayPower = false;
+        boolean restoreAutoRotation = false;
 
         try {
             // Wait for the server to die
             int msg;
             while ((msg = System.in.read()) != -1) {
-                // Only restore display power
-                assert msg == 0 || msg == 1;
-                restoreDisplayPower = msg != 0;
+                if (msg <= 1) {
+                    restoreDisplayPower = msg != 0;
+                } else {
+                    assert msg == 2 || msg == 3;
+                    restoreAutoRotation = msg == 3;
+                }
             }
         } catch (IOException e) {
             // Expected when the server is dead
@@ -247,6 +266,11 @@ public final class CleanUp {
             } catch (SettingsException e) {
                 Ln.e("Could not restore \"screen_off_timeout\"", e);
             }
+        }
+
+        if (restoreAutoRotation) {
+            Ln.i("Restoring auto-rotation");
+            ServiceManager.getWindowManager().thawRotation(0);
         }
 
         if (restoreDisplayImePolicy != -1) {
