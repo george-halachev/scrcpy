@@ -68,7 +68,9 @@ upstream.
 - **UHID devices only while shown.** The server detaches UHID devices while the
   video is paused and recreates them on resume, so a session kept hidden does not
   look like a permanently attached hardware keyboard (which hides the on-screen
-  keyboard).
+  keyboard). When an unlock is in progress on resume, they are
+  recreated only after it ends: a keyboard plugged in at wake delays the PIN pad
+  (unlock from sleep ~0.59 s before, ~0.47 s after).
 
 ## Build (Windows)
 

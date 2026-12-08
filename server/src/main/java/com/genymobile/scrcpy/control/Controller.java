@@ -291,8 +291,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 Ln.e("Controller error", e);
             } finally {
                 Ln.d("Controller stopped");
-                if (uhidManager != null) {
-                    uhidManager.closeAll();
+                synchronized (uhidLock) {
+                    uhidClosed = true;
+                    if (uhidManager != null) {
+                        uhidManager.closeAll();
+                    }
                 }
                 listener.onTerminated(true);
             }
@@ -433,15 +436,27 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     }
                     return true;
                 case ControlMessage.TYPE_UHID_CREATE:
-                    getUhidManager().open(msg.getId(), msg.getVendorId(), msg.getProductId(), msg.getText(), msg.getData());
-                    uhidDevices.put(msg.getId(), msg);
+                    synchronized (uhidLock) {
+                        uhidDevices.put(msg.getId(), msg);
+                        if (!uhidDetached) {
+                            getUhidManager().open(msg.getId(), msg.getVendorId(), msg.getProductId(), msg.getText(), msg.getData());
+                        }
+                    }
                     return true;
                 case ControlMessage.TYPE_UHID_INPUT:
-                    getUhidManager().writeInput(msg.getId(), msg.getData());
+                    synchronized (uhidLock) {
+                        if (!uhidDetached) {
+                            getUhidManager().writeInput(msg.getId(), msg.getData());
+                        }
+                    }
                     return true;
                 case ControlMessage.TYPE_UHID_DESTROY:
-                    getUhidManager().close(msg.getId());
-                    uhidDevices.remove(msg.getId());
+                    synchronized (uhidLock) {
+                        uhidDevices.remove(msg.getId());
+                        if (!uhidDetached) {
+                            getUhidManager().close(msg.getId());
+                        }
+                    }
                     return true;
                 case ControlMessage.TYPE_OPEN_HARD_KEYBOARD_SETTINGS:
                     openHardKeyboardSettings();
@@ -1038,6 +1053,8 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 }
             } finally {
                 unlocking.set(false);
+                // Attach the keyboard deferred by setVideoPaused(false) (unless paused again meanwhile)
+                setUhidAttached(!videoPaused);
             }
         }, "unlock").start();
     }
@@ -1048,8 +1065,13 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     // UHID devices (the keyboard of --keyboard=uhid) exist only while the video is not paused: a session kept
     // hidden in the background would otherwise look like a permanently attached hardware keyboard, and the
     // device would hide its on-screen keyboard. Recreated with the same parameters on resume.
+    // While an unlock is in progress, attaching is deferred to its end: a keyboard plugged in at wake delays the
+    // PIN pad (~0.15 s). Accessed from the controller and the unlock threads (uhidLock).
+    private final Object uhidLock = new Object();
     private final java.util.Map<Integer, ControlMessage> uhidDevices = new java.util.HashMap<>();
     private boolean uhidDetached;
+    private boolean uhidClosed;
+    private volatile boolean videoPaused;
 
     private void setImeSubtype(int hash) {
         // Switch the input method language (for example to match the computer keyboard layout); with a hardware
@@ -1064,7 +1086,17 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     private void setUhidAttached(boolean attached) {
-        if (uhidDevices.isEmpty() || attached != uhidDetached) {
+        synchronized (uhidLock) {
+            setUhidAttachedLocked(attached);
+        }
+    }
+
+    private void setUhidAttachedLocked(boolean attached) {
+        if (attached != uhidDetached || uhidClosed) {
+            return;
+        }
+        if (uhidDevices.isEmpty()) {
+            uhidDetached = !attached;
             return;
         }
         for (ControlMessage m : uhidDevices.values()) {
@@ -1171,7 +1203,12 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     private void setVideoPaused(boolean paused) {
-        setUhidAttached(!paused);
+        videoPaused = paused;
+        if (paused || !unlocking.get()) {
+            setUhidAttached(!paused);
+        } else {
+            Ln.d("UHID devices: attached after the unlock");
+        }
         if (paused && autoRotationHeld) {
             autoRotationHeld = false;
             Device.restoreAutoRotation(0);

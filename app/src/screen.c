@@ -1556,6 +1556,12 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
 
     screen->video_paused = paused;
 
+    if (!paused) {
+        // Before resuming: the server attaches the device keyboard (UHID) only
+        // after the unlock, so that it does not delay the PIN pad
+        sc_screen_wake_and_unlock(screen);
+    }
+
     struct sc_control_msg msg;
     msg.type = SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED;
     msg.set_video_paused.paused = paused;
@@ -1567,7 +1573,6 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
     sc_screen_update_audio_paused(screen);
 
     if (!paused) {
-        sc_screen_wake_and_unlock(screen);
         // The device keyboard (UHID) is recreated on resume
         sc_screen_schedule_keyboard_language(screen, true);
     }
