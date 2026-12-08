@@ -907,8 +907,13 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }
     }
 
-    // Delay between showing the bouncer and typing the PIN (keys typed before the bouncer is ready are lost)
-    private static final int UNLOCK_BOUNCER_DELAY_MS = 300;
+    // The PIN pad (bouncer) appears a variable time after dismissKeyguard (~0.3 s with the screen on, ~0.5 s or more
+    // when waking from doze), and keys typed before it are lost. SystemUI logs when it shows the bouncer: wait for
+    // that line, then a short delay for its window to take the input focus. Without the line, wait the fallback.
+    private static final String UNLOCK_BOUNCER_LOG_TAG = "PrimaryBouncerInteractor";
+    private static final String UNLOCK_BOUNCER_LOG_TEXT = "Show primary bouncer";
+    private static final int UNLOCK_AFTER_BOUNCER_MS = 150;
+    private static final int UNLOCK_BOUNCER_TIMEOUT_MS = 1500;
 
     private final AtomicBoolean unlocking = new AtomicBoolean();
     // After a failed attempt, never retry in this session (wrong PINs count toward the lockout)
@@ -936,8 +941,22 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     return;
                 }
 
-                ServiceManager.getWindowManager().dismissKeyguard();
-                SystemClock.sleep(UNLOCK_BOUNCER_DELAY_MS);
+                Process logcat = startBouncerLogcat();
+                long bouncerAt;
+                try {
+                    ServiceManager.getWindowManager().dismissKeyguard();
+                    bouncerAt = waitForBouncerLog(logcat, UNLOCK_BOUNCER_TIMEOUT_MS);
+                } finally {
+                    if (logcat != null) {
+                        logcat.destroy();
+                    }
+                }
+                if (bouncerAt != 0) {
+                    SystemClock.sleep(UNLOCK_AFTER_BOUNCER_MS);
+                    Ln.d("Unlock: bouncer shown after " + (bouncerAt - start) + " ms");
+                } else {
+                    Ln.w("Unlock: bouncer not seen in the log, typing the PIN anyway");
+                }
                 for (int i = 0; i < pin.length(); ++i) {
                     int digit = pin.charAt(i) - '0';
                     if (digit < 0 || digit > 9) {
@@ -967,6 +986,57 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
 
     // Auto-rotation disabled by MOD+r, to restore when the video is paused or on clean up
     private boolean autoRotationHeld;
+
+    private static Process startBouncerLogcat() {
+        // Only the lines logged from now on (-T with the current time)
+        String now = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date());
+        try {
+            return new ProcessBuilder("logcat", "-v", "brief", "-T", now, "-s", UNLOCK_BOUNCER_LOG_TAG + ":I").redirectErrorStream(true).start();
+        } catch (IOException e) {
+            Ln.w("Unlock: could not start logcat: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Return the uptime when the bouncer line was read, or 0 on timeout.
+     */
+    private static long waitForBouncerLog(Process logcat, int timeoutMs) {
+        long deadline = SystemClock.uptimeMillis() + timeoutMs;
+        if (logcat == null) {
+            SystemClock.sleep(timeoutMs);
+            return 0;
+        }
+        java.io.InputStream in = logcat.getInputStream();
+        StringBuilder line = new StringBuilder();
+        try {
+            while (SystemClock.uptimeMillis() < deadline) {
+                if (in.available() == 0) {
+                    SystemClock.sleep(5);
+                    continue;
+                }
+                int c = in.read();
+                if (c == -1) {
+                    break;
+                }
+                if (c == '\n') {
+                    if (line.indexOf(UNLOCK_BOUNCER_LOG_TEXT) != -1) {
+                        return SystemClock.uptimeMillis();
+                    }
+                    line.setLength(0);
+                } else {
+                    line.append((char) c);
+                }
+            }
+        } catch (IOException e) {
+            Ln.w("Unlock: could not read logcat: " + e.getMessage());
+        }
+        long remaining = deadline - SystemClock.uptimeMillis();
+        if (remaining > 0) {
+            SystemClock.sleep(remaining);
+        }
+        return 0;
+    }
 
     private void setVideoPaused(boolean paused) {
         if (paused && autoRotationHeld) {

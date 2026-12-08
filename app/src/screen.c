@@ -1404,6 +1404,12 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
             sc_screen_on_resize(screen, &event->window);
             return;
 #endif
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            // The device may have locked itself while the window stayed shown
+            if (!screen->video_paused) {
+                sc_screen_wake_and_unlock(screen);
+            }
+            break; // not consumed (the input manager also handles focus)
         case SDL_EVENT_WINDOW_HIDDEN:
         case SDL_EVENT_WINDOW_MINIMIZED:
             sc_screen_set_video_paused(screen, true);

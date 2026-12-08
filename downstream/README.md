@@ -23,12 +23,15 @@ upstream.
   default "output" source the device plays normally.
 
 - **Wake and unlock on show.** `--wake-on-show` wakes the device when the window
-  is shown or restored; `--unlock-pin-file=FILE` (implies it) also types the PIN
-  if the keyguard is locked (control message `WAKE_AND_UNLOCK`, type 25). The
-  server does it in-process: wake, `dismissKeyguard`, 300 ms for the PIN pad
-  (200 ms was too short on a Galaxy S25+; 300 ms passed 3 of 3), then key
-  injection. About 0.55 s from show to unlocked, versus ~3 s with adb shell commands. After a failed attempt
-  it makes no other one in the session (wrong PINs count toward the lockout).
+  is shown, restored or focused; `--unlock-pin-file=FILE` (implies it) also types
+  the PIN if the keyguard is locked (control message `WAKE_AND_UNLOCK`, type 25).
+  The server does it in-process: wake, `dismissKeyguard`, then it waits for
+  SystemUI's "Show primary bouncer" log line (read with `logcat -T now`) plus
+  150 ms before injecting the PIN and Enter. The PIN pad shows ~0.3 s after
+  dismissKeyguard with the screen on but ~0.5 s or more when waking from doze, so
+  a fixed delay typed the PIN too early (the keys were lost). About 0.5-0.8 s from
+  show to unlocked. After a failed attempt it makes no other one in the session
+  (wrong PINs count toward the lockout).
 
 - **MOD+r holds the rotation.** Upstream re-enables auto-rotation right after
   rotating, so a phone held upright rotates straight back. On the main display,
