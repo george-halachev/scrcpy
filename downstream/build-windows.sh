@@ -8,7 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OUT="${1:?usage: $0 <output dir>}"
 
 # Server (the phone side)
-cmd //c "gradlew.bat -p server assembleRelease --console=plain"
+cmd //c "$(cygpath -w "$PWD/gradlew.bat")" -p server assembleRelease --console=plain
 SERVER=server/build/outputs/apk/release/server-release-unsigned.apk
 
 # Client (the PC side)
