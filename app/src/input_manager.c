@@ -33,6 +33,7 @@ sc_input_manager_init(struct sc_input_manager *im,
     im->mouse_bindings = params->mouse_bindings;
     im->legacy_paste = params->legacy_paste;
     im->clipboard_autosync = params->clipboard_autosync;
+    im->pc_nav_keys = params->pc_nav_keys;
 
     im->sdl_shortcut_mods = sc_shortcut_mods_to_sdl(params->shortcut_mods);
 
@@ -682,6 +683,21 @@ sc_input_manager_process_key(struct sc_input_manager *im,
 
     assert(!im->camera);
 
+    if (im->pc_nav_keys && control
+            && !(mod & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT
+                        | SDL_KMOD_GUI))
+            && (sdl_keycode == SDLK_HOME || sdl_keycode == SDLK_END)) {
+        if (!repeat) {
+            enum sc_action action = down ? SC_ACTION_DOWN : SC_ACTION_UP;
+            if (sdl_keycode == SDLK_HOME) {
+                action_home(im, action);
+            } else {
+                send_keycode(im, AKEYCODE_SLEEP, action, "SLEEP");
+            }
+        }
+        return;
+    }
+
     uint64_t ack_to_wait = SC_SEQUENCE_INVALID;
     bool is_ctrl_v = ctrl && !shift && sdl_keycode == SDLK_V && down && !repeat;
     if (im->clipboard_autosync && is_ctrl_v) {
@@ -1015,6 +1031,19 @@ static void
 sc_input_manager_process_mouse_wheel(struct sc_input_manager *im,
                                      const SDL_MouseWheelEvent *event) {
     if (im->camera || !im->kp || im->screen->paused || im->disconnected) {
+        return;
+    }
+
+    if (im->pc_nav_keys && im->controller
+            && (SDL_GetModState() & SDL_KMOD_SHIFT)) {
+        // Shift+wheel: volume (Windows may report it as a horizontal scroll)
+        float v = event->y != 0 ? event->y : event->x;
+        if (v != 0) {
+            void (*action)(struct sc_input_manager *, enum sc_action) =
+                v > 0 ? action_volume_up : action_volume_down;
+            action(im, SC_ACTION_DOWN);
+            action(im, SC_ACTION_UP);
+        }
         return;
     }
 

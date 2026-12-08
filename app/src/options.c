@@ -93,6 +93,7 @@ const struct scrcpy_options scrcpy_options_default = {
     .audio_paused = false,
     .wake_on_show = false,
     .unlock_pin_file = NULL,
+    .pc_nav_keys = false,
     .mipmaps = true,
     .stay_awake = false,
     .force_adb_forward = false,

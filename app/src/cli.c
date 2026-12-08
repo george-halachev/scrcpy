@@ -35,6 +35,7 @@ enum {
     OPT_AUDIO_PAUSED,
     OPT_WAKE_ON_SHOW,
     OPT_UNLOCK_PIN_FILE,
+    OPT_PC_NAV_KEYS,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -214,6 +215,13 @@ static const struct sc_option options[] = {
                 "and enter it when the window is shown or restored if the "
                 "device is locked. Implies --wake-on-show. After a failed "
                 "attempt, no other attempt is made in the session.",
+    },
+    {
+        .longopt_id = OPT_PC_NAV_KEYS,
+        .longopt = "pc-nav-keys",
+        .text = "Map computer keys to device actions: Home -> HOME, End -> "
+                "turn the screen off (which locks the device), Shift+wheel -> "
+                "volume up/down.",
     },
     {
         .longopt_id = OPT_AUDIO_PAUSED,
@@ -2752,6 +2760,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_WAKE_ON_SHOW:
                 opts->wake_on_show = true;
+                break;
+            case OPT_PC_NAV_KEYS:
+                opts->pc_nav_keys = true;
                 break;
             case OPT_UNLOCK_PIN_FILE:
                 opts->unlock_pin_file = optarg;

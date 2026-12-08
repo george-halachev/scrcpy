@@ -841,6 +841,7 @@ aoa_complete:
             .audio_paused = options->audio_paused,
             .wake_on_show = options->wake_on_show,
             .unlock_pin_file = options->unlock_pin_file,
+            .pc_nav_keys = options->pc_nav_keys,
             .render_fit = options->render_fit,
             .orientation = options->display_orientation,
             .mipmaps = options->mipmaps,

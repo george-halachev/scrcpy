@@ -908,7 +908,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     // Delay between showing the bouncer and typing the PIN (keys typed before the bouncer is ready are lost)
-    private static final int UNLOCK_BOUNCER_DELAY_MS = 400;
+    private static final int UNLOCK_BOUNCER_DELAY_MS = 300;
 
     private final AtomicBoolean unlocking = new AtomicBoolean();
     // After a failed attempt, never retry in this session (wrong PINs count toward the lockout)

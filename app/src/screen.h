@@ -167,6 +167,7 @@ struct sc_screen_params {
     bool audio_paused;
     bool wake_on_show;
     const char *unlock_pin_file;
+    bool pc_nav_keys;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;
