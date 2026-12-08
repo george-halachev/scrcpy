@@ -1,6 +1,7 @@
 #include "screen.h"
 
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 #include <SDL3/SDL.h>
 
@@ -339,8 +340,60 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
         LOGE("Could not render texture: %s", SDL_GetError());
     }
 
+    if (screen->toast[0] && SDL_GetTicks() < screen->toast_deadline) {
+        // Draw the toast centered near the top, with SDL's built-in 8x8 font
+        int out_w, out_h;
+        if (SDL_GetCurrentRenderOutputSize(renderer, &out_w, &out_h)) {
+            float ts = 3 * scale; // text scale: 24px glyphs
+            float text_w = strlen(screen->toast)
+                         * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+            float text_h = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+            float x = (out_w / ts - text_w) / 2;
+            float y = 16 * scale / ts;
+            float pad = 3;
+            SDL_FRect box = {
+                .x = x - pad,
+                .y = y - pad,
+                .w = text_w + 2 * pad,
+                .h = text_h + 2 * pad,
+            };
+            SDL_SetRenderScale(renderer, ts, ts);
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 190);
+            SDL_RenderFillRect(renderer, &box);
+            SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+            SDL_RenderDebugText(renderer, x, y, screen->toast);
+            SDL_SetRenderScale(renderer, 1, 1);
+        }
+    }
+
 end:
     sc_sdl_render_present(renderer);
+}
+
+static Uint32 SDLCALL
+sc_screen_toast_timer_cb(void *userdata, SDL_TimerID timer_id,
+                         Uint32 interval) {
+    (void) userdata;
+    (void) timer_id;
+    (void) interval;
+    sc_push_event(SC_EVENT_TOAST_EXPIRED);
+    return 0; // do not repeat
+}
+
+static void
+sc_screen_show_toast(struct sc_screen *screen, const char *text) {
+    const Uint32 duration_ms = 1500;
+    snprintf(screen->toast, sizeof(screen->toast), "%s", text);
+    screen->toast_deadline = SDL_GetTicks() + duration_ms;
+    if (screen->toast_timer) {
+        SDL_RemoveTimer(screen->toast_timer);
+    }
+    screen->toast_timer =
+        SDL_AddTimer(duration_ms + 20, sc_screen_toast_timer_cb, NULL);
+    if (screen->window_shown) {
+        sc_screen_render(screen, false);
+    }
 }
 
 static void
@@ -530,6 +583,9 @@ sc_screen_init(struct sc_screen *screen,
     screen->audio = params->audio;
     screen->audio_user_paused = params->audio_paused;
     screen->audio_sent_paused = params->audio_paused;
+    screen->toast[0] = '\0';
+    screen->toast_deadline = 0;
+    screen->toast_timer = 0;
     screen->disconnect_started = false;
 
     screen->video = params->video;
@@ -1210,6 +1266,8 @@ sc_screen_toggle_audio(struct sc_screen *screen) {
     }
     screen->audio_user_paused = !screen->audio_user_paused;
     LOGI("Audio forwarding %s", screen->audio_user_paused ? "off" : "on");
+    sc_screen_show_toast(screen, screen->audio_user_paused ? "Audio: OFF"
+                                                           : "Audio: ON");
     sc_screen_update_audio_paused(screen);
 }
 
@@ -1263,6 +1321,12 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
         }
         case SDL_EVENT_WINDOW_EXPOSED:
             sc_screen_render(screen, true);
+            return;
+        case SC_EVENT_TOAST_EXPIRED:
+            screen->toast_timer = 0;
+            if (screen->window_shown && !screen->disconnected) {
+                sc_screen_render(screen, false);
+            }
             return;
 // If defined, then the actions are already performed by the event watcher
 #ifndef CONTINUOUS_RESIZING_WORKAROUND

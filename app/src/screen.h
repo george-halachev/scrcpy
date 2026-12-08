@@ -111,6 +111,11 @@ struct sc_screen {
     bool audio;
     bool audio_user_paused;
     bool audio_sent_paused;
+
+    // Short message drawn over the content (for example "Audio: ON")
+    char toast[32];
+    uint64_t toast_deadline; // in SDL ticks (ms)
+    SDL_TimerID toast_timer;
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
