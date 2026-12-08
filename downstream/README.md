@@ -47,7 +47,10 @@ upstream.
   clipboard to the device only on Ctrl+v in the window. This sends every computer
   clipboard change (on Windows, the clipboard sequence number polled every
   300 ms, because SDL only reports clipboard changes while its window has the
-  focus; changes scrcpy made itself are skipped), text only, 0.5 s after the last change, never the same text twice, up
+  focus; changes scrcpy made itself are skipped, and so are contents marked for
+  clipboard managers to ignore: `ExcludeClipboardContentFromMonitorProcessing`,
+  `CanIncludeInClipboardHistory` or `CanUploadToCloudClipboard`, as set by
+  dictation tools and password managers), text only, 0.5 s after the last change, never the same text twice, up
   to the control message limit (~256 KB). With "unlocked", the device keeps only
   the latest text (control message `SET_CLIPBOARD_WHEN_UNLOCKED`, type 26) and
   sets it once the device is unlocked, however it is unlocked (ITrustManager

@@ -18,6 +18,23 @@ static DWORD sc_clipboard_seq;
 static Uint32 SDLCALL
 sc_screen_clipboard_poll_cb(void *userdata, SDL_TimerID timer_id,
                             Uint32 interval);
+
+// Clipboard contents that apps ask clipboard managers to ignore (dictation and
+// other transient pastes): the standard markers read by clipboard managers and
+// by the Windows clipboard history (which honors them as a DWORD 0).
+static bool
+sc_clipboard_is_excluded(void) {
+    static UINT exclude, history, cloud;
+    if (!exclude) {
+        exclude = RegisterClipboardFormatW(
+            L"ExcludeClipboardContentFromMonitorProcessing");
+        history = RegisterClipboardFormatW(L"CanIncludeInClipboardHistory");
+        cloud = RegisterClipboardFormatW(L"CanUploadToCloudClipboard");
+    }
+    return (exclude && IsClipboardFormatAvailable(exclude))
+        || (history && IsClipboardFormatAvailable(history))
+        || (cloud && IsClipboardFormatAvailable(cloud));
+}
 #endif
 
 static void
@@ -1289,7 +1306,7 @@ sc_screen_clipboard_poll_cb(void *userdata, SDL_TimerID timer_id,
         if (owner) {
             GetWindowThreadProcessId(owner, &pid);
         }
-        if (pid != GetCurrentProcessId()) {
+        if (pid != GetCurrentProcessId() && !sc_clipboard_is_excluded()) {
             sc_push_event(SC_EVENT_CLIPBOARD_CHANGED);
         }
     }
@@ -1316,6 +1333,12 @@ sc_screen_send_clipboard(struct sc_screen *screen) {
             || !SDL_HasClipboardText()) {
         return;
     }
+#ifdef _WIN32
+    // The clipboard may have changed again during the debounce delay
+    if (sc_clipboard_is_excluded()) {
+        return;
+    }
+#endif
     char *text = SDL_GetClipboardText();
     if (!text) {
         return;
