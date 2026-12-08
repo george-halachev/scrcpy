@@ -961,7 +961,8 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     // that line, then a short delay for its window to take the input focus. Without the line, wait the fallback.
     private static final String UNLOCK_BOUNCER_LOG_TAG = "PrimaryBouncerInteractor";
     private static final String UNLOCK_BOUNCER_LOG_TEXT = "Show primary bouncer";
-    private static final int UNLOCK_AFTER_BOUNCER_MS = 150;
+    private static final int UNLOCK_AFTER_BOUNCER_MS = 300;
+    private static final int UNLOCK_AFTER_BOUNCER_LAYER_MS = 60;
     private static final int UNLOCK_BOUNCER_TIMEOUT_MS = 1500;
 
     private final AtomicBoolean unlocking = new AtomicBoolean();
@@ -991,21 +992,22 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 }
 
                 Process logcat = startBouncerLogcat();
-                long bouncerAt;
+                int delay;
                 try {
                     ServiceManager.getWindowManager().dismissKeyguard();
-                    bouncerAt = waitForBouncerLog(logcat, UNLOCK_BOUNCER_TIMEOUT_MS);
+                    delay = waitForBouncerLog(logcat, UNLOCK_BOUNCER_TIMEOUT_MS);
                 } finally {
                     if (logcat != null) {
                         logcat.destroy();
                     }
                 }
-                if (bouncerAt != 0) {
-                    SystemClock.sleep(UNLOCK_AFTER_BOUNCER_MS);
-                    Ln.d("Unlock: bouncer shown after " + (bouncerAt - start) + " ms");
+                if (delay >= 0) {
+                    SystemClock.sleep(delay);
+                    Ln.d("Unlock: bouncer shown after " + (SystemClock.uptimeMillis() - start) + " ms");
                 } else {
                     Ln.w("Unlock: bouncer not seen in the log, typing the PIN anyway");
                 }
+                int failedBefore = getFailedPasswordAttempts();
                 for (int i = 0; i < pin.length(); ++i) {
                     int digit = pin.charAt(i) - '0';
                     if (digit < 0 || digit > 9) {
@@ -1022,8 +1024,15 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     SystemClock.sleep(20);
                 }
                 if (ServiceManager.getWindowManager().isKeyguardLocked()) {
-                    unlockFailed = true;
-                    Ln.w("Unlock failed, no other attempt in this session");
+                    int failedAfter = getFailedPasswordAttempts();
+                    if (failedBefore < 0 || failedAfter < 0 || failedAfter > failedBefore) {
+                        // A wrong PIN counts toward the lockout: never retry in this session
+                        unlockFailed = true;
+                        Ln.w("Unlock failed (wrong PIN or unknown), no other attempt in this session");
+                    } else {
+                        // The keys did not reach the PIN pad (no attempt was counted): a later show may retry
+                        Ln.w("Unlock failed: the PIN did not reach the PIN pad (no attempt counted)");
+                    }
                 } else {
                     Ln.i("Unlocked: PIN typed after " + (typed - start) + " ms, unlocked after " + (SystemClock.uptimeMillis() - start) + " ms");
                 }
@@ -1073,11 +1082,33 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         Ln.i(attached ? "UHID devices attached" : "UHID devices detached");
     }
 
+    /**
+     * The number of failed unlock attempts ("dumpsys device_policy"), or -1 if unknown.
+     */
+    private static int getFailedPasswordAttempts() {
+        try {
+            Process p = new ProcessBuilder("dumpsys", "device_policy").redirectErrorStream(true).start();
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    int i = line.indexOf("mFailedPasswordAttempts=");
+                    if (i != -1) {
+                        p.destroy();
+                        return Integer.parseInt(line.substring(i + "mFailedPasswordAttempts=".length()).trim());
+                    }
+                }
+            }
+        } catch (IOException | NumberFormatException e) {
+            Ln.w("Could not read the failed unlock attempts: " + e.getMessage());
+        }
+        return -1;
+    }
+
     private static Process startBouncerLogcat() {
         // Only the lines logged from now on (-T with the current time)
         String now = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date());
         try {
-            return new ProcessBuilder("logcat", "-v", "brief", "-T", now, "-s", UNLOCK_BOUNCER_LOG_TAG + ":I").redirectErrorStream(true).start();
+            return new ProcessBuilder("logcat", "-v", "brief", "-T", now, "-s", UNLOCK_BOUNCER_LOG_TAG + ":I", "SurfaceFlinger:I").redirectErrorStream(true).start();
         } catch (IOException e) {
             Ln.w("Unlock: could not start logcat: " + e.getMessage());
             return null;
@@ -1085,16 +1116,21 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     /**
-     * Return the uptime when the bouncer line was read, or 0 on timeout.
+     * Wait for SystemUI to show the PIN pad: its "Show primary bouncer" line, then (on Samsung) SurfaceFlinger making
+     * the "Bouncer" layer visible, which can come ~150 ms later (keys typed before it are lost).
+     *
+     * @return the delay to wait before typing, or -1 if the bouncer was not seen at all
      */
-    private static long waitForBouncerLog(Process logcat, int timeoutMs) {
+    private static int waitForBouncerLog(Process logcat, int timeoutMs) {
         long deadline = SystemClock.uptimeMillis() + timeoutMs;
         if (logcat == null) {
             SystemClock.sleep(timeoutMs);
-            return 0;
+            return -1;
         }
         java.io.InputStream in = logcat.getInputStream();
         StringBuilder line = new StringBuilder();
+        boolean requested = false;
+        boolean layerShown = false;
         try {
             while (SystemClock.uptimeMillis() < deadline) {
                 if (in.available() == 0) {
@@ -1105,23 +1141,33 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 if (c == -1) {
                     break;
                 }
-                if (c == '\n') {
-                    if (line.indexOf(UNLOCK_BOUNCER_LOG_TEXT) != -1) {
-                        return SystemClock.uptimeMillis();
-                    }
-                    line.setLength(0);
-                } else {
+                if (c != '\n') {
                     line.append((char) c);
+                    continue;
+                }
+                if (line.indexOf(UNLOCK_BOUNCER_LOG_TEXT) != -1 && !requested) {
+                    requested = true;
+                    // Wait at most 600 ms more for the layer
+                    deadline = Math.min(deadline, SystemClock.uptimeMillis() + 600);
+                } else if (line.indexOf("Bouncer#") != -1 && line.indexOf("to(0)") != -1) {
+                    layerShown = true;
+                }
+                line.setLength(0);
+                if (requested && layerShown) {
+                    return UNLOCK_AFTER_BOUNCER_LAYER_MS;
                 }
             }
         } catch (IOException e) {
             Ln.w("Unlock: could not read logcat: " + e.getMessage());
         }
+        if (requested) {
+            return UNLOCK_AFTER_BOUNCER_MS; // no layer line (not Samsung?): a safer fixed delay
+        }
         long remaining = deadline - SystemClock.uptimeMillis();
         if (remaining > 0) {
             SystemClock.sleep(remaining);
         }
-        return 0;
+        return -1;
     }
 
     private void setVideoPaused(boolean paused) {
