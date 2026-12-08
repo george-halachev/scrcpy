@@ -8,6 +8,7 @@
 #include "events.h"
 #include "icon.h"
 #include "options.h"
+#include "util/acksync.h"
 #include "util/log.h"
 #include "util/sdl.h"
 
@@ -593,6 +594,9 @@ sc_screen_init(struct sc_screen *screen,
     screen->toast_deadline = 0;
     screen->toast_timer = 0;
     screen->wake_on_show = params->wake_on_show;
+    screen->clipboard_to_device = params->clipboard_to_device;
+    screen->clipboard_timer = 0;
+    screen->clipboard_last_sent = NULL;
     screen->unlock_pin[0] = '\0';
     if (params->unlock_pin_file) {
         sc_screen_read_unlock_pin(screen, params->unlock_pin_file);
@@ -926,6 +930,7 @@ sc_screen_destroy(struct sc_screen *screen) {
     if (screen->disconnect_started) {
         sc_disconnect_destroy(&screen->disconnect);
     }
+    free(screen->clipboard_last_sent);
     sc_texture_destroy(&screen->tex);
     av_frame_free(&screen->frame);
 #ifdef SC_DISPLAY_FORCE_OPENGL_CORE_PROFILE
@@ -1250,6 +1255,67 @@ sc_disconnect_on_timeout(struct sc_disconnect *d, void *userdata) {
     (void) ok; // ignore failure
 }
 
+static Uint32 SDLCALL
+sc_screen_clipboard_timer_cb(void *userdata, SDL_TimerID timer_id,
+                             Uint32 interval) {
+    (void) userdata;
+    (void) timer_id;
+    (void) interval;
+    sc_push_event(SC_EVENT_CLIPBOARD_DEBOUNCED);
+    return 0; // do not repeat
+}
+
+// Send the computer clipboard text to the device (debounced, text only, within
+// the control message size, never the same text twice)
+static void
+sc_screen_send_clipboard(struct sc_screen *screen) {
+    screen->clipboard_timer = 0;
+    if (!screen->controller || screen->disconnected
+            || !SDL_HasClipboardText()) {
+        return;
+    }
+    char *text = SDL_GetClipboardText();
+    if (!text) {
+        return;
+    }
+    size_t len = strlen(text);
+    if (!len || len > SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH
+            || (screen->clipboard_last_sent
+                && !strcmp(screen->clipboard_last_sent, text))) {
+        SDL_free(text);
+        return;
+    }
+
+    char *dup = strdup(text);
+    char *last = strdup(text);
+    SDL_free(text);
+    if (!dup || !last) {
+        free(dup);
+        free(last);
+        LOG_OOM();
+        return;
+    }
+
+    struct sc_control_msg msg;
+    if (screen->clipboard_to_device == SC_CLIPBOARD_TO_DEVICE_UNLOCKED) {
+        msg.type = SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED;
+        msg.set_clipboard_when_unlocked.text = dup;
+    } else {
+        msg.type = SC_CONTROL_MSG_TYPE_SET_CLIPBOARD;
+        msg.set_clipboard.sequence = SC_SEQUENCE_INVALID;
+        msg.set_clipboard.text = dup;
+        msg.set_clipboard.paste = false;
+    }
+    if (!sc_controller_push_msg(screen->controller, &msg)) {
+        free(dup);
+        free(last);
+        LOGW("Could not send the clipboard to the device");
+        return;
+    }
+    free(screen->clipboard_last_sent);
+    screen->clipboard_last_sent = last;
+}
+
 static void
 sc_screen_read_unlock_pin(struct sc_screen *screen, const char *path) {
     FILE *f = fopen(path, "r");
@@ -1390,6 +1456,21 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
         }
         case SDL_EVENT_WINDOW_EXPOSED:
             sc_screen_render(screen, true);
+            return;
+        case SDL_EVENT_CLIPBOARD_UPDATE:
+            // owner: the clipboard was set by scrcpy itself (device clipboard
+            // copied to the computer), nothing to send back
+            if (screen->clipboard_to_device != SC_CLIPBOARD_TO_DEVICE_OFF
+                    && !event->clipboard.owner) {
+                if (screen->clipboard_timer) {
+                    SDL_RemoveTimer(screen->clipboard_timer);
+                }
+                screen->clipboard_timer =
+                    SDL_AddTimer(500, sc_screen_clipboard_timer_cb, NULL);
+            }
+            return;
+        case SC_EVENT_CLIPBOARD_DEBOUNCED:
+            sc_screen_send_clipboard(screen);
             return;
         case SC_EVENT_TOAST_EXPIRED:
             screen->toast_timer = 0;

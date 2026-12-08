@@ -191,6 +191,12 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
         case SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED:
             buf[1] = msg->set_audio_paused.paused ? 1 : 0;
             return 2;
+        case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED: {
+            size_t len = write_string(&buf[1],
+                                      msg->set_clipboard_when_unlocked.text,
+                                      SC_CONTROL_MSG_CLIPBOARD_TEXT_MAX_LENGTH);
+            return 1 + len;
+        }
         case SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK: {
             size_t len = write_string_tiny(&buf[1], msg->wake_and_unlock.pin,
                                            255);
@@ -355,6 +361,10 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
             LOG_CMSG("set audio paused %s",
                      msg->set_audio_paused.paused ? "true" : "false");
             break;
+        case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED:
+            LOG_CMSG("clipboard when unlocked (%" PRIu64_ " bytes)",
+                     (uint64_t) strlen(msg->set_clipboard_when_unlocked.text));
+            break;
         case SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK:
             // never log the PIN
             LOG_CMSG("wake and unlock%s",
@@ -403,6 +413,9 @@ sc_control_msg_destroy(struct sc_control_msg *msg) {
             break;
         case SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK:
             free(msg->wake_and_unlock.pin);
+            break;
+        case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED:
+            free(msg->set_clipboard_when_unlocked.text);
             break;
         case SC_CONTROL_MSG_TYPE_SCAN_FILE:
             free(msg->scan_file.path);

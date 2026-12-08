@@ -120,6 +120,11 @@ struct sc_screen {
     // Wake (and unlock with the PIN, if any) when the window is shown
     bool wake_on_show;
     char unlock_pin[17]; // empty if none
+
+    // Computer clipboard changes sent to the device (--clipboard-to-device)
+    enum sc_clipboard_to_device clipboard_to_device;
+    SDL_TimerID clipboard_timer; // debounce
+    char *clipboard_last_sent; // owned, to never send the same text twice
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
@@ -168,6 +173,7 @@ struct sc_screen_params {
     bool wake_on_show;
     const char *unlock_pin_file;
     bool pc_nav_keys;
+    enum sc_clipboard_to_device clipboard_to_device;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;

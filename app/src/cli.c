@@ -36,6 +36,7 @@ enum {
     OPT_WAKE_ON_SHOW,
     OPT_UNLOCK_PIN_FILE,
     OPT_PC_NAV_KEYS,
+    OPT_CLIPBOARD_TO_DEVICE,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -215,6 +216,17 @@ static const struct sc_option options[] = {
                 "and enter it when the window is shown or restored if the "
                 "device is locked. Implies --wake-on-show. After a failed "
                 "attempt, no other attempt is made in the session.",
+    },
+    {
+        .longopt_id = OPT_CLIPBOARD_TO_DEVICE,
+        .longopt = "clipboard-to-device",
+        .argdesc = "mode",
+        .text = "Send computer clipboard changes to the device (text only, "
+                "after 0.5 s without further changes, never the same text "
+                "twice). Possible values are \"off\" (only on Ctrl+v in the "
+                "window), \"always\" and \"unlocked\" (the device keeps only "
+                "the latest text and sets it once it is unlocked).\n"
+                "Default is off.",
     },
     {
         .longopt_id = OPT_PC_NAV_KEYS,
@@ -2763,6 +2775,19 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_PC_NAV_KEYS:
                 opts->pc_nav_keys = true;
+                break;
+            case OPT_CLIPBOARD_TO_DEVICE:
+                if (!strcmp(optarg, "off")) {
+                    opts->clipboard_to_device = SC_CLIPBOARD_TO_DEVICE_OFF;
+                } else if (!strcmp(optarg, "always")) {
+                    opts->clipboard_to_device = SC_CLIPBOARD_TO_DEVICE_ALWAYS;
+                } else if (!strcmp(optarg, "unlocked")) {
+                    opts->clipboard_to_device = SC_CLIPBOARD_TO_DEVICE_UNLOCKED;
+                } else {
+                    LOGE("Unsupported --clipboard-to-device: %s "
+                         "(expected off, always or unlocked)", optarg);
+                    return false;
+                }
                 break;
             case OPT_UNLOCK_PIN_FILE:
                 opts->unlock_pin_file = optarg;

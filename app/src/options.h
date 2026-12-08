@@ -56,6 +56,12 @@ enum sc_video_source {
     SC_VIDEO_SOURCE_CAMERA,
 };
 
+enum sc_clipboard_to_device {
+    SC_CLIPBOARD_TO_DEVICE_OFF,      // only on Ctrl+v in the window (upstream)
+    SC_CLIPBOARD_TO_DEVICE_ALWAYS,   // every computer clipboard change
+    SC_CLIPBOARD_TO_DEVICE_UNLOCKED, // the latest change, once the device is unlocked
+};
+
 enum sc_audio_source {
     SC_AUDIO_SOURCE_AUTO, // OUTPUT for video DISPLAY, MIC for video CAMERA
     SC_AUDIO_SOURCE_OUTPUT,
@@ -339,6 +345,7 @@ struct scrcpy_options {
     bool wake_on_show;
     const char *unlock_pin_file;
     bool pc_nav_keys;
+    enum sc_clipboard_to_device clipboard_to_device;
     bool mipmaps;
     bool stay_awake;
     bool force_adb_forward;

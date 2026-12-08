@@ -43,6 +43,15 @@ upstream.
   volume, injected over the control channel (instant, versus ~0.3 s for an
   `adb shell input` per key).
 
+- **`--clipboard-to-device=off|always|unlocked`.** Upstream sends the computer
+  clipboard to the device only on Ctrl+v in the window. This sends every computer
+  clipboard change (SDL_EVENT_CLIPBOARD_UPDATE, skipping changes scrcpy made
+  itself), text only, 0.5 s after the last change, never the same text twice, up
+  to the control message limit (~256 KB). With "unlocked", the device keeps only
+  the latest text (control message `SET_CLIPBOARD_WHEN_UNLOCKED`, type 26) and
+  sets it once the keyguard is unlocked, however it is unlocked (checked every
+  500 ms while a text is pending).
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

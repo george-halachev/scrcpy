@@ -33,6 +33,7 @@ public final class ControlMessage {
     public static final int TYPE_SET_VIDEO_PAUSED = 23;
     public static final int TYPE_SET_AUDIO_PAUSED = 24;
     public static final int TYPE_WAKE_AND_UNLOCK = 25;
+    public static final int TYPE_SET_CLIPBOARD_WHEN_UNLOCKED = 26;
 
     public static final long SEQUENCE_INVALID = 0;
 
@@ -180,6 +181,13 @@ public final class ControlMessage {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_SET_VIDEO_PAUSED;
         msg.on = paused;
+        return msg;
+    }
+
+    public static ControlMessage createSetClipboardWhenUnlocked(String text) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_SET_CLIPBOARD_WHEN_UNLOCKED;
+        msg.text = text;
         return msg;
     }
 

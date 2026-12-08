@@ -405,6 +405,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 case ControlMessage.TYPE_SET_CLIPBOARD:
                     setClipboard(msg.getText(), msg.getPaste(), msg.getSequence());
                     return true;
+                case ControlMessage.TYPE_SET_CLIPBOARD_WHEN_UNLOCKED:
+                    setClipboardWhenUnlocked(msg.getText());
+                    return true;
                 case ControlMessage.TYPE_SET_DISPLAY_POWER:
                     if (supportsInputEvents) {
                         setDisplayPower(msg.getOn());
@@ -755,6 +758,43 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }
 
         return ok;
+    }
+
+    // Latest computer clipboard text waiting for the device to be unlocked (TYPE_SET_CLIPBOARD_WHEN_UNLOCKED)
+    private String pendingClipboard;
+    private boolean pendingClipboardWaiter;
+
+    /**
+     * Set the device clipboard now if the device is unlocked, otherwise keep only the latest text and set it as soon
+     * as the device is unlocked, however it is unlocked (checked every 500 ms while a text is pending).
+     */
+    private void setClipboardWhenUnlocked(String text) {
+        synchronized (this) {
+            pendingClipboard = text;
+            if (pendingClipboardWaiter) {
+                return; // the waiter will set the latest text
+            }
+            pendingClipboardWaiter = true;
+        }
+        Thread waiter = new Thread(() -> {
+            try {
+                while (ServiceManager.getWindowManager().isKeyguardLocked()) {
+                    SystemClock.sleep(500);
+                }
+            } finally {
+                String latest;
+                synchronized (this) {
+                    latest = pendingClipboard;
+                    pendingClipboard = null;
+                    pendingClipboardWaiter = false;
+                }
+                if (latest != null) {
+                    setClipboard(latest, false, ControlMessage.SEQUENCE_INVALID);
+                }
+            }
+        }, "clipboard-when-unlocked");
+        waiter.setDaemon(true);
+        waiter.start();
     }
 
     private void openHardKeyboardSettings() {
