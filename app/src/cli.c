@@ -33,6 +33,8 @@ enum {
     OPT_WINDOW_BORDERLESS,
     OPT_START_HIDDEN,
     OPT_AUDIO_PAUSED,
+    OPT_WAKE_ON_SHOW,
+    OPT_UNLOCK_PIN_FILE,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -197,6 +199,21 @@ static const struct sc_option options[] = {
                 "The list of possible codec options is available in the "
                 "Android documentation: "
                 "<https://d.android.com/reference/android/media/MediaFormat>",
+    },
+    {
+        .longopt_id = OPT_WAKE_ON_SHOW,
+        .longopt = "wake-on-show",
+        .text = "Wake the device screen when the window is shown or restored "
+                "(including after --start-hidden).",
+    },
+    {
+        .longopt_id = OPT_UNLOCK_PIN_FILE,
+        .longopt = "unlock-pin-file",
+        .argdesc = "file",
+        .text = "Read the device lock screen PIN (digits only) from this file, "
+                "and enter it when the window is shown or restored if the "
+                "device is locked. Implies --wake-on-show. After a failed "
+                "attempt, no other attempt is made in the session.",
     },
     {
         .longopt_id = OPT_AUDIO_PAUSED,
@@ -2732,6 +2749,13 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_AUDIO_PAUSED:
                 opts->audio_paused = true;
+                break;
+            case OPT_WAKE_ON_SHOW:
+                opts->wake_on_show = true;
+                break;
+            case OPT_UNLOCK_PIN_FILE:
+                opts->unlock_pin_file = optarg;
+                opts->wake_on_show = true;
                 break;
             case OPT_PUSH_TARGET:
                 opts->push_target = optarg;

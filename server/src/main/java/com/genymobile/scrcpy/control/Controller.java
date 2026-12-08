@@ -348,6 +348,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 setVideoPaused(msg.getOn());
                 return true;
+            case ControlMessage.TYPE_WAKE_AND_UNLOCK:
+                if (!camera) {
+                    wakeAndUnlock(msg.getText());
+                }
+                return true;
             case ControlMessage.TYPE_SET_AUDIO_PAUSED:
                 if (audioCapture != null) {
                     audioCapture.setPaused(msg.getOn());
@@ -890,6 +895,64 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             Ln.i("Video capture reset");
             surfaceCapture.getCaptureControl().reset(CaptureControl.RESET_REASON_CLIENT_RESET);
         }
+    }
+
+    // Delay between showing the bouncer and typing the PIN (keys typed before the bouncer is ready are lost)
+    private static final int UNLOCK_BOUNCER_DELAY_MS = 400;
+
+    private final AtomicBoolean unlocking = new AtomicBoolean();
+    // After a failed attempt, never retry in this session (wrong PINs count toward the lockout)
+    private volatile boolean unlockFailed;
+
+    /**
+     * Wake the main display and, if the keyguard is locked and a PIN is given, enter the PIN (on a separate thread).
+     */
+    private void wakeAndUnlock(String pin) {
+        if (displayId != 0 || !unlocking.compareAndSet(false, true)) {
+            return;
+        }
+        new Thread(() -> {
+            try {
+                long start = SystemClock.uptimeMillis();
+                if (!Device.isScreenOn(0)) {
+                    Device.pressReleaseKeycode(KeyEvent.KEYCODE_WAKEUP, 0, Device.INJECT_MODE_ASYNC);
+                    long deadline = SystemClock.uptimeMillis() + 1000;
+                    while (!Device.isScreenOn(0) && SystemClock.uptimeMillis() < deadline) {
+                        SystemClock.sleep(10);
+                    }
+                }
+
+                if (pin == null || pin.isEmpty() || unlockFailed || !ServiceManager.getWindowManager().isKeyguardLocked()) {
+                    return;
+                }
+
+                ServiceManager.getWindowManager().dismissKeyguard();
+                SystemClock.sleep(UNLOCK_BOUNCER_DELAY_MS);
+                for (int i = 0; i < pin.length(); ++i) {
+                    int digit = pin.charAt(i) - '0';
+                    if (digit < 0 || digit > 9) {
+                        Ln.w("Unlock: the PIN must contain only digits");
+                        return;
+                    }
+                    Device.pressReleaseKeycode(KeyEvent.KEYCODE_0 + digit, 0, Device.INJECT_MODE_WAIT_FOR_FINISH);
+                }
+                Device.pressReleaseKeycode(KeyEvent.KEYCODE_ENTER, 0, Device.INJECT_MODE_WAIT_FOR_FINISH);
+                long typed = SystemClock.uptimeMillis();
+
+                long deadline = typed + 2000;
+                while (ServiceManager.getWindowManager().isKeyguardLocked() && SystemClock.uptimeMillis() < deadline) {
+                    SystemClock.sleep(20);
+                }
+                if (ServiceManager.getWindowManager().isKeyguardLocked()) {
+                    unlockFailed = true;
+                    Ln.w("Unlock failed, no other attempt in this session");
+                } else {
+                    Ln.i("Unlocked: PIN typed after " + (typed - start) + " ms, unlocked after " + (SystemClock.uptimeMillis() - start) + " ms");
+                }
+            } finally {
+                unlocking.set(false);
+            }
+        }, "unlock").start();
     }
 
     private void setVideoPaused(boolean paused) {

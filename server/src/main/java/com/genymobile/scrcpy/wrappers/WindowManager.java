@@ -42,6 +42,32 @@ public final class WindowManager {
         this.manager = manager;
     }
 
+    public boolean isKeyguardLocked() {
+        try {
+            return (boolean) manager.getClass().getMethod("isKeyguardLocked").invoke(manager);
+        } catch (ReflectiveOperationException e) {
+            Ln.e("Could not invoke method", e);
+            return false;
+        }
+    }
+
+    /**
+     * Show the bouncer (PIN entry) of a secure keyguard, like "wm dismiss-keyguard".
+     */
+    public void dismissKeyguard() {
+        try {
+            for (Method method : manager.getClass().getMethods()) {
+                if ("dismissKeyguard".equals(method.getName()) && method.getParameterTypes().length == 2) {
+                    method.invoke(manager, null, null);
+                    return;
+                }
+            }
+            Ln.e("Method dismissKeyguard not found");
+        } catch (ReflectiveOperationException e) {
+            Ln.e("Could not invoke method", e);
+        }
+    }
+
     private Method getGetRotationMethod() throws NoSuchMethodException {
         if (getRotationMethod == null) {
             Class<?> cls = manager.getClass();

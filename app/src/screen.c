@@ -11,6 +11,12 @@
 #include "util/log.h"
 #include "util/sdl.h"
 
+static void
+sc_screen_wake_and_unlock(struct sc_screen *screen);
+
+static void
+sc_screen_read_unlock_pin(struct sc_screen *screen, const char *path);
+
 #define DISPLAY_MARGINS 96
 
 #define DOWNCAST(SINK) container_of(SINK, struct sc_screen, frame_sink)
@@ -586,6 +592,11 @@ sc_screen_init(struct sc_screen *screen,
     screen->toast[0] = '\0';
     screen->toast_deadline = 0;
     screen->toast_timer = 0;
+    screen->wake_on_show = params->wake_on_show;
+    screen->unlock_pin[0] = '\0';
+    if (params->unlock_pin_file) {
+        sc_screen_read_unlock_pin(screen, params->unlock_pin_file);
+    }
     screen->disconnect_started = false;
 
     screen->video = params->video;
@@ -875,6 +886,7 @@ sc_screen_show_initial_window(struct sc_screen *screen) {
         sc_screen_set_video_paused(screen, true);
     } else {
         sc_sdl_show_window(screen->window);
+        sc_screen_wake_and_unlock(screen);
     }
     sc_screen_update_content_rect(screen);
 }
@@ -1238,6 +1250,58 @@ sc_disconnect_on_timeout(struct sc_disconnect *d, void *userdata) {
 }
 
 static void
+sc_screen_read_unlock_pin(struct sc_screen *screen, const char *path) {
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        LOGW("Could not open the unlock PIN file: %s", path);
+        return;
+    }
+    char buf[32];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+
+    size_t len = 0;
+    while (len < n && buf[len] >= '0' && buf[len] <= '9') {
+        ++len;
+    }
+    // Only trailing whitespace may follow the digits
+    for (size_t i = len; i < n; ++i) {
+        if (buf[i] != '\r' && buf[i] != '\n' && buf[i] != ' '
+                && buf[i] != '\t') {
+            len = 0;
+            break;
+        }
+    }
+    if (len < 4 || len >= sizeof(screen->unlock_pin)) {
+        LOGW("Invalid unlock PIN file (expected 4 to 16 digits): %s", path);
+        return;
+    }
+    memcpy(screen->unlock_pin, buf, len);
+    screen->unlock_pin[len] = '\0';
+}
+
+static void
+sc_screen_wake_and_unlock(struct sc_screen *screen) {
+    if (!screen->wake_on_show || !screen->controller || screen->disconnected) {
+        return;
+    }
+
+    struct sc_control_msg msg;
+    msg.type = SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK;
+    msg.wake_and_unlock.pin = strdup(screen->unlock_pin);
+    if (!msg.wake_and_unlock.pin) {
+        LOG_OOM();
+        return;
+    }
+
+    if (!sc_controller_push_msg(screen->controller, &msg)) {
+        free(msg.wake_and_unlock.pin);
+        LOGW("Could not request 'wake and unlock'");
+    }
+}
+
+static void
 sc_screen_update_audio_paused(struct sc_screen *screen) {
     if (!screen->audio || !screen->controller || screen->disconnected) {
         return;
@@ -1289,6 +1353,10 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
     }
 
     sc_screen_update_audio_paused(screen);
+
+    if (!paused) {
+        sc_screen_wake_and_unlock(screen);
+    }
 }
 
 void

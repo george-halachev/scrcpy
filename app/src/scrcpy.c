@@ -839,6 +839,8 @@ aoa_complete:
             .start_hidden = options->start_hidden,
             .audio = options->audio,
             .audio_paused = options->audio_paused,
+            .wake_on_show = options->wake_on_show,
+            .unlock_pin_file = options->unlock_pin_file,
             .render_fit = options->render_fit,
             .orientation = options->display_orientation,
             .mipmaps = options->mipmaps,

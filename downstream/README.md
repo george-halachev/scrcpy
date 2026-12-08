@@ -22,6 +22,14 @@ upstream.
   paused, the server stops the audio capture (`PausableAudioCapture`), so with the
   default "output" source the device plays normally.
 
+- **Wake and unlock on show.** `--wake-on-show` wakes the device when the window
+  is shown or restored; `--unlock-pin-file=FILE` (implies it) also types the PIN
+  if the keyguard is locked (control message `WAKE_AND_UNLOCK`, type 25). The
+  server does it in-process: wake, `dismissKeyguard`, 400 ms for the PIN pad
+  (200 ms was too short on a Galaxy S25+), then key injection. About 0.7 s from
+  show to unlocked, versus ~3 s with adb shell commands. After a failed attempt
+  it makes no other one in the session (wrong PINs count toward the lockout).
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

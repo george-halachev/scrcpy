@@ -336,6 +336,8 @@ struct scrcpy_options {
     bool window_borderless;
     bool start_hidden;
     bool audio_paused;
+    bool wake_on_show;
+    const char *unlock_pin_file;
     bool mipmaps;
     bool stay_awake;
     bool force_adb_forward;

@@ -116,6 +116,10 @@ struct sc_screen {
     char toast[32];
     uint64_t toast_deadline; // in SDL ticks (ms)
     SDL_TimerID toast_timer;
+
+    // Wake (and unlock with the PIN, if any) when the window is shown
+    bool wake_on_show;
+    char unlock_pin[17]; // empty if none
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
@@ -161,6 +165,8 @@ struct sc_screen_params {
     bool start_hidden;
     bool audio;
     bool audio_paused;
+    bool wake_on_show;
+    const char *unlock_pin_file;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;

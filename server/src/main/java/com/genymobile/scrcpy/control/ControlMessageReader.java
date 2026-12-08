@@ -68,6 +68,8 @@ public class ControlMessageReader {
                 return ControlMessage.createSetVideoPaused(dis.readBoolean());
             case ControlMessage.TYPE_SET_AUDIO_PAUSED:
                 return ControlMessage.createSetAudioPaused(dis.readBoolean());
+            case ControlMessage.TYPE_WAKE_AND_UNLOCK:
+                return ControlMessage.createWakeAndUnlock(parseString(1));
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }

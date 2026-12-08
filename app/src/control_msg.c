@@ -191,6 +191,11 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
         case SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED:
             buf[1] = msg->set_audio_paused.paused ? 1 : 0;
             return 2;
+        case SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK: {
+            size_t len = write_string_tiny(&buf[1], msg->wake_and_unlock.pin,
+                                           255);
+            return 1 + len;
+        }
         case SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY:
             sc_write16be(&buf[1], msg->resize_display.width);
             sc_write16be(&buf[3], msg->resize_display.height);
@@ -350,6 +355,11 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
             LOG_CMSG("set audio paused %s",
                      msg->set_audio_paused.paused ? "true" : "false");
             break;
+        case SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK:
+            // never log the PIN
+            LOG_CMSG("wake and unlock%s",
+                     msg->wake_and_unlock.pin[0] ? " (with PIN)" : "");
+            break;
         case SC_CONTROL_MSG_TYPE_CAMERA_SET_TORCH:
             LOG_CMSG("camera set torch %s",
                      msg->camera_set_torch.on ? "on" : "off");
@@ -390,6 +400,9 @@ sc_control_msg_destroy(struct sc_control_msg *msg) {
             break;
         case SC_CONTROL_MSG_TYPE_START_APP:
             free(msg->start_app.name);
+            break;
+        case SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK:
+            free(msg->wake_and_unlock.pin);
             break;
         case SC_CONTROL_MSG_TYPE_SCAN_FILE:
             free(msg->scan_file.path);

@@ -52,6 +52,7 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_SCAN_FILE,
     SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED,
     SC_CONTROL_MSG_TYPE_SET_AUDIO_PAUSED,
+    SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK,
 };
 
 enum sc_copy_key {
@@ -129,6 +130,9 @@ struct sc_control_msg {
         struct {
             bool paused;
         } set_audio_paused;
+        struct {
+            char *pin; // owned, to be freed by free(), may be empty
+        } wake_and_unlock;
         struct {
             uint16_t width;
             uint16_t height;
