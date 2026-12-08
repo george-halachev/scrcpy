@@ -103,6 +103,8 @@ struct sc_screen {
     // The device stops capturing and encoding while the window is hidden or
     // minimized
     bool video_paused;
+    // Do not show the window on the first frame (--start-hidden)
+    bool start_hidden;
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
@@ -145,6 +147,7 @@ struct sc_screen_params {
 
     bool window_aspect_ratio_lock;
     bool window_borderless;
+    bool start_hidden;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;

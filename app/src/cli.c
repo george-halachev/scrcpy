@@ -31,6 +31,7 @@ enum {
     OPT_WINDOW_WIDTH,
     OPT_WINDOW_HEIGHT,
     OPT_WINDOW_BORDERLESS,
+    OPT_START_HIDDEN,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -1036,6 +1037,13 @@ static const struct sc_option options[] = {
         .longopt_id = OPT_WINDOW_BORDERLESS,
         .longopt = "window-borderless",
         .text = "Disable window decorations (display borderless window)."
+    },
+    {
+        .longopt_id = OPT_START_HIDDEN,
+        .longopt = "start-hidden",
+        .text = "Keep the window hidden after the first frame (with the video "
+                "paused) until it is shown externally, for example by a "
+                "script.",
     },
     {
         .longopt_id = OPT_WINDOW_TITLE,
@@ -2710,6 +2718,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_WINDOW_BORDERLESS:
                 opts->window_borderless = true;
+                break;
+            case OPT_START_HIDDEN:
+                opts->start_hidden = true;
                 break;
             case OPT_PUSH_TARGET:
                 opts->push_target = optarg;

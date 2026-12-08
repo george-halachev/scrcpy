@@ -12,6 +12,10 @@ upstream.
   over Wi-Fi, versus about 1 s for a new scrcpy session). Nothing is captured,
   encoded or sent while paused.
 
+- **`--start-hidden`.** Keeps the window hidden after the first frame, with the
+  video paused, until something shows it (a script calling ShowWindow). For a
+  session kept ready in the background: no window flash and no focus theft.
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

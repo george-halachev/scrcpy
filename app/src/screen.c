@@ -526,6 +526,7 @@ sc_screen_init(struct sc_screen *screen,
     screen->orientation = SC_ORIENTATION_0;
     screen->disconnected = false;
     screen->video_paused = false;
+    screen->start_hidden = params->start_hidden;
     screen->disconnect_started = false;
 
     screen->video = params->video;
@@ -771,6 +772,9 @@ error_destroy_mutex:
 }
 
 static void
+sc_screen_set_video_paused(struct sc_screen *screen, bool paused);
+
+static void
 sc_screen_show_initial_window(struct sc_screen *screen) {
     int x = screen->req.x != SC_WINDOW_POSITION_UNDEFINED
           ? screen->req.x : (int) SDL_WINDOWPOS_CENTERED;
@@ -807,7 +811,12 @@ sc_screen_show_initial_window(struct sc_screen *screen) {
     }
 
     screen->window_shown = true;
-    sc_sdl_show_window(screen->window);
+    if (screen->start_hidden) {
+        // Stay hidden, without capturing, until the window is shown externally
+        sc_screen_set_video_paused(screen, true);
+    } else {
+        sc_sdl_show_window(screen->window);
+    }
     sc_screen_update_content_rect(screen);
 }
 
