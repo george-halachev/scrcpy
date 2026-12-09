@@ -18,9 +18,15 @@
 #ifndef WM_DPICHANGED
 # define WM_DPICHANGED 0x02E0
 #endif
+#ifndef WM_GETDPISCALEDSIZE
+# define WM_GETDPISCALEDSIZE 0x02E4
+#endif
 
 // Posted on leaving fullscreen, to restore the windowed rectangle
 #define SC_WM_RESTORE_RECT (WM_APP + 0x51)
+
+// Windows 11 "tall" title bar height, in pixels at 100%
+#define TITLEBAR_HEIGHT 48
 
 #define COLOR_BG 0x202020
 #define COLOR_HOVER 0x2D2D2D
@@ -101,6 +107,8 @@ static struct {
     bool content_down;
     bool active;
     bool toggles[SC_TITLEBAR_TOGGLE_COUNT];
+    float aspect_ratio; // content width / height, 0 if none
+    bool minimize_hides;
 
     RECT buttons[B_COUNT]; // client coordinates
     int layout_w;
@@ -173,16 +181,30 @@ get_border(UINT dpi) {
 }
 
 static int
+get_bar_px_for_dpi(UINT dpi) {
+    return scaled(TITLEBAR_HEIGHT, dpi);
+}
+
+static int
 get_bar_px(void) {
-    if (!is_custom()) {
-        return 0;
+    return is_custom() ? get_bar_px_for_dpi(get_dpi()) : 0;
+}
+
+// Native frame without the top (removed in WM_NCCALCSIZE)
+static void
+get_side_frames(UINT dpi, int *left, int *right, int *bottom) {
+    RECT r = {0, 0, 0, 0};
+    DWORD style = GetWindowLongW(tb.hwnd, GWL_STYLE)
+                & ~(WS_MINIMIZE | WS_MAXIMIZE);
+    DWORD ex_style = GetWindowLongW(tb.hwnd, GWL_EXSTYLE);
+    if (tb.AdjustWindowRectExForDpi) {
+        tb.AdjustWindowRectExForDpi(&r, style, FALSE, ex_style, dpi);
+    } else {
+        AdjustWindowRectEx(&r, style, FALSE, ex_style);
     }
-    UINT dpi = get_dpi();
-    int h = get_top_frame(dpi);
-    if (IsZoomed(tb.hwnd)) {
-        h -= get_border(dpi);
-    }
-    return h > 0 ? h : 0;
+    *left = -r.left;
+    *right = r.right;
+    *bottom = r.bottom;
 }
 
 static float
@@ -207,7 +229,7 @@ get_tooltip_text(int b) {
                  ? L"Lock the phone when hidden: on"
                  : L"Lock the phone when hidden: off";
         case B_MIN:
-            return L"Minimize";
+            return tb.minimize_hides ? L"Hide" : L"Minimize";
         case B_CLOSE:
             return L"Close";
         default:
@@ -572,6 +594,57 @@ titlebar_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             post_redraw();
             return ret;
         }
+        case WM_SYSCOMMAND:
+            if (tb.minimize_hides && (wp & 0xFFF0) == SC_MINIMIZE) {
+                // Hide completely (not in the taskbar), like the hotkey
+                ShowWindow(hwnd, SW_HIDE);
+                return 0;
+            }
+            break;
+        case WM_SIZING:
+            if (is_custom() && tb.aspect_ratio > 0) {
+                // Keep the content aspect ratio (SDL would include the bar)
+                RECT *r = (RECT *) lp;
+                int fl, fr, fb;
+                get_side_frames(get_dpi(), &fl, &fr, &fb);
+                int bar = get_bar_px();
+                int cw = r->right - r->left - fl - fr;
+                int ch = r->bottom - r->top - fb - bar;
+                switch (wp) {
+                    case WMSZ_LEFT:
+                    case WMSZ_RIGHT:
+                        ch = (int) (cw / tb.aspect_ratio + 0.5f);
+                        r->bottom = r->top + bar + ch + fb;
+                        break;
+                    case WMSZ_TOPLEFT:
+                    case WMSZ_BOTTOMLEFT:
+                        cw = (int) (ch * tb.aspect_ratio + 0.5f);
+                        r->left = r->right - cw - fl - fr;
+                        break;
+                    default: // top, bottom, right corners
+                        cw = (int) (ch * tb.aspect_ratio + 0.5f);
+                        r->right = r->left + cw + fl + fr;
+                        break;
+                }
+                return TRUE;
+            }
+            break;
+        case WM_GETDPISCALEDSIZE:
+            if (is_custom()) {
+                // Like SDL: keep the content size in pixels, with the bar and
+                // the frame of the new DPI
+                UINT next = (UINT) wp;
+                SIZE *size = (SIZE *) lp;
+                RECT c;
+                GetClientRect(hwnd, &c);
+                int content_h = c.bottom - get_bar_px();
+                int fl, fr, fb;
+                get_side_frames(next, &fl, &fr, &fb);
+                size->cx = c.right + fl + fr;
+                size->cy = content_h + get_bar_px_for_dpi(next) + fb;
+                return TRUE;
+            }
+            break;
         case WM_DPICHANGED: {
             // Use the size computed in WM_GETDPISCALEDSIZE (by SDL, which
             // keeps the content size): SDL's own handler would add the bar
@@ -612,7 +685,7 @@ titlebar_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 bool
-sc_titlebar_init(SDL_Window *window) {
+sc_titlebar_init(SDL_Window *window, bool minimize_hides) {
     SDL_PropertiesID props = SDL_GetWindowProperties(window);
     HWND hwnd = SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER,
                                        NULL);
@@ -626,6 +699,7 @@ sc_titlebar_init(SDL_Window *window) {
     tb.hwnd = hwnd;
     tb.hover = B_NONE;
     tb.pressed = B_NONE;
+    tb.minimize_hides = minimize_hides;
 
     HMODULE user32 = GetModuleHandleW(L"user32.dll");
     if (user32) {
@@ -702,6 +776,21 @@ sc_titlebar_get_position_offset(void) {
         return 0;
     }
     return (int) (get_top_frame(get_dpi()) / get_density() + 0.5f);
+}
+
+int
+sc_titlebar_get_extra_height(void) {
+    if (!is_custom()) {
+        return 0;
+    }
+    UINT dpi = get_dpi();
+    int extra = get_bar_px_for_dpi(dpi) - get_top_frame(dpi);
+    return (int) (extra / get_density() + (extra >= 0 ? 0.5f : -0.5f));
+}
+
+void
+sc_titlebar_set_aspect_ratio(float ratio) {
+    tb.aspect_ratio = ratio;
 }
 
 void
@@ -1001,8 +1090,9 @@ sc_titlebar_render(SDL_Renderer *renderer) {
 #else
 
 bool
-sc_titlebar_init(SDL_Window *window) {
+sc_titlebar_init(SDL_Window *window, bool minimize_hides) {
     (void) window;
+    (void) minimize_hides;
     return false;
 }
 
@@ -1033,6 +1123,16 @@ sc_titlebar_render(SDL_Renderer *renderer) {
 
 void
 sc_titlebar_center_window(void) {
+}
+
+int
+sc_titlebar_get_extra_height(void) {
+    return 0;
+}
+
+void
+sc_titlebar_set_aspect_ratio(float ratio) {
+    (void) ratio;
 }
 
 void

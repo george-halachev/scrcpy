@@ -105,6 +105,7 @@ const struct scrcpy_options scrcpy_options_default = {
     .power_off_on_close = false,
     .screen_off_while_shown = false,
     .custom_titlebar = false,
+    .minimize_hides = false,
     .lock_on_hide = false,
     .toggles_file = NULL,
     .clipboard_autosync = true,

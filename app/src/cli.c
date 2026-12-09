@@ -39,6 +39,7 @@ enum {
     OPT_CLIPBOARD_TO_DEVICE,
     OPT_KEYBOARD_LANGUAGES,
     OPT_CUSTOM_TITLEBAR,
+    OPT_MINIMIZE_HIDES,
     OPT_LOCK_ON_HIDE,
     OPT_TOGGLES_FILE,
     OPT_MAX_FPS,
@@ -239,6 +240,12 @@ static const struct sc_option options[] = {
         .text = "Draw our own title bar (Windows): minimize, maximize and close "
                 "buttons plus toggles for audio, the device screen kept off "
                 "while shown, and the device locked when hidden.",
+    },
+    {
+        .longopt_id = OPT_MINIMIZE_HIDES,
+        .longopt = "minimize-hides",
+        .text = "With --custom-titlebar, minimizing hides the window "
+                "completely (not in the taskbar).",
     },
     {
         .longopt_id = OPT_LOCK_ON_HIDE,
@@ -2822,6 +2829,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_CUSTOM_TITLEBAR:
                 opts->custom_titlebar = true;
+                break;
+            case OPT_MINIMIZE_HIDES:
+                opts->minimize_hides = true;
                 break;
             case OPT_LOCK_ON_HIDE:
                 opts->lock_on_hide = true;

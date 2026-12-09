@@ -190,6 +190,7 @@ struct sc_screen_params {
     enum sc_clipboard_to_device clipboard_to_device;
     const char *keyboard_languages;
     bool custom_titlebar;
+    bool minimize_hides;
     bool screen_off_while_shown;
     bool lock_on_hide;
     const char *toggles_file;

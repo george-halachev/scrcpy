@@ -22,9 +22,10 @@ enum sc_titlebar_toggle {
     SC_TITLEBAR_TOGGLE_COUNT,
 };
 
-// Install the title bar on the window (false if not supported)
+// Install the title bar on the window (false if not supported).
+// minimize_hides: minimizing hides the window instead (not in the taskbar).
 bool
-sc_titlebar_init(SDL_Window *window);
+sc_titlebar_init(SDL_Window *window, bool minimize_hides);
 
 // Uninstall, and release the textures (before the renderer is destroyed)
 void
@@ -34,6 +35,16 @@ sc_titlebar_destroy(void);
 // if none, for example in fullscreen)
 int
 sc_titlebar_get_height(void);
+
+// Height of the bar beyond the native caption (which SDL counts), to add to
+// the size given to SDL, in window coordinates
+int
+sc_titlebar_get_extra_height(void);
+
+// Keep the content (below the bar) at this aspect ratio while resizing (0:
+// none)
+void
+sc_titlebar_set_aspect_ratio(float ratio);
 
 // To add to the position reported by SDL (the top of the client area, which
 // includes the bar) to get the position SDL expects to set the same position

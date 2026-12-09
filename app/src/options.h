@@ -356,6 +356,7 @@ struct scrcpy_options {
     bool power_off_on_close;
     bool screen_off_while_shown;
     bool custom_titlebar;
+    bool minimize_hides;
     bool lock_on_hide;
     const char *toggles_file;
     bool clipboard_autosync;

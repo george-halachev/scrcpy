@@ -71,6 +71,11 @@ set_aspect_ratio(struct sc_screen *screen, struct sc_size content_size) {
 
     if (screen->window_aspect_ratio_lock) {
         float ar = (float) content_size.width / content_size.height;
+        if (screen->custom_titlebar) {
+            // Applied by the title bar, which knows its height
+            sc_titlebar_set_aspect_ratio(ar);
+            return;
+        }
         bool ok = SDL_SetWindowAspectRatio(screen->window, ar, ar);
         if (!ok) {
             LOGW("Could not set window aspect ratio: %s", SDL_GetError());
@@ -108,6 +113,16 @@ sc_screen_get_window_size(struct sc_screen *screen) {
         size.height = (int) size.height > h ? size.height - h : 0;
     }
     return size;
+}
+
+// SDL adds the native caption height to the size it is given; the bar may be
+// taller
+static void
+sc_screen_set_window_size(struct sc_screen *screen, struct sc_size size) {
+    if (screen->custom_titlebar) {
+        size.height += sc_titlebar_get_extra_height();
+    }
+    sc_sdl_set_window_size(screen->window, size);
 }
 
 static struct sc_point
@@ -807,7 +822,8 @@ sc_screen_init(struct sc_screen *screen,
     }
 
     if (params->custom_titlebar) {
-        screen->custom_titlebar = sc_titlebar_init(screen->window);
+        screen->custom_titlebar =
+            sc_titlebar_init(screen->window, params->minimize_hides);
         sc_screen_update_toggles(screen);
     }
     // The device applies them (screen off while shown, lock on hide)
@@ -992,7 +1008,7 @@ sc_screen_show_initial_window(struct sc_screen *screen) {
 
     assert(is_windowed(screen));
     set_aspect_ratio(screen, screen->content_size);
-    sc_sdl_set_window_size(screen->window, window_size);
+    sc_screen_set_window_size(screen, window_size);
     sc_sdl_set_window_position(screen->window, position);
     if (screen->custom_titlebar && screen->req.x == SC_WINDOW_POSITION_UNDEFINED
             && screen->req.y == SC_WINDOW_POSITION_UNDEFINED) {
@@ -1104,7 +1120,7 @@ resize_for_content(struct sc_screen *screen, struct sc_size old_content_size,
     target_size = get_optimal_size(target_size, new_content_size, true);
     assert(is_windowed(screen));
     set_aspect_ratio(screen, new_content_size);
-    sc_sdl_set_window_size(screen->window, target_size);
+    sc_screen_set_window_size(screen, target_size);
 }
 
 static void
@@ -1299,7 +1315,7 @@ sc_screen_resize_to_fit(struct sc_screen *screen) {
     if (screen->render_fit == SC_RENDER_FIT_UNSCALED) {
         struct sc_size content_size = screen->content_size;
         set_aspect_ratio(screen, content_size);
-        sc_sdl_set_window_size(screen->window, content_size);
+        sc_screen_set_window_size(screen, content_size);
 
         int32_t x_offset = 0;
         if (content_size.width < window_size.width) {
@@ -1339,7 +1355,7 @@ sc_screen_resize_to_fit(struct sc_screen *screen) {
     };
 
     set_aspect_ratio(screen, screen->content_size);
-    sc_sdl_set_window_size(screen->window, optimal_size);
+    sc_screen_set_window_size(screen, optimal_size);
     sc_sdl_set_window_position(screen->window, new_position);
     LOGD("Resized to optimal size: %ux%u", optimal_size.width,
                                            optimal_size.height);
@@ -1355,7 +1371,7 @@ sc_screen_resize_to_pixel_perfect(struct sc_screen *screen) {
 
     struct sc_size content_size = screen->content_size;
     set_aspect_ratio(screen, content_size);
-    sc_sdl_set_window_size(screen->window, content_size);
+    sc_screen_set_window_size(screen, content_size);
     LOGD("Resized to pixel-perfect: %ux%u", content_size.width,
                                             content_size.height);
 }

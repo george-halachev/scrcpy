@@ -846,6 +846,7 @@ aoa_complete:
             .clipboard_to_device = options->clipboard_to_device,
             .keyboard_languages = options->keyboard_languages,
             .custom_titlebar = options->custom_titlebar,
+            .minimize_hides = options->minimize_hides,
             .screen_off_while_shown = options->screen_off_while_shown,
             .lock_on_hide = options->lock_on_hide,
             .toggles_file = options->toggles_file,
