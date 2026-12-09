@@ -217,17 +217,11 @@ static const wchar_t *
 get_tooltip_text(int b) {
     switch (b) {
         case B_AUDIO:
-            return tb.toggles[SC_TITLEBAR_TOGGLE_AUDIO]
-                 ? L"Phone audio on the computer: on (Alt+A)"
-                 : L"Phone audio on the computer: off (Alt+A)";
+            return L"Phone audio on PC (Alt+A)";
         case B_SCREEN_OFF:
-            return tb.toggles[SC_TITLEBAR_TOGGLE_SCREEN_OFF]
-                 ? L"Phone screen dark while shown: on"
-                 : L"Phone screen dark while shown: off";
+            return L"Phone screen off while shown";
         case B_LOCK:
-            return tb.toggles[SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE]
-                 ? L"Lock the phone when hidden: on"
-                 : L"Lock the phone when hidden: off";
+            return L"Lock phone when hidden";
         case B_MIN:
             return tb.minimize_hides ? L"Hide" : L"Minimize";
         case B_CLOSE:
