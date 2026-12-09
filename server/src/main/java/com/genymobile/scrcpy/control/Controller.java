@@ -22,6 +22,7 @@ import com.genymobile.scrcpy.video.VirtualDisplayListener;
 import com.genymobile.scrcpy.wrappers.ClipboardManager;
 import com.genymobile.scrcpy.wrappers.InputManager;
 import com.genymobile.scrcpy.wrappers.ServiceManager;
+import com.genymobile.scrcpy.wrappers.WindowManager;
 
 import android.content.Intent;
 import android.net.Uri;
@@ -1028,20 +1029,58 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     /**
-     * Turn the device screen off (it locks as configured on the device), without turning the panel back on first.
+     * Lock the device and turn its screen off (without turning the panel back on first), then check that it is
+     * really off and locked: lock immediately (the device may otherwise wait a few seconds after the screen turns
+     * off), and press SLEEP again if the screen did not turn off.
      */
-    private synchronized void lockDevice() {
-        if (screenOffByShow) {
-            screenOffByShow = false;
-            keepDisplayPowerOff = false;
-            if (cleanUp != null) {
-                cleanUp.setRestoreDisplayPower(false);
+    private void lockDevice() {
+        synchronized (this) {
+            if (screenOffByShow) {
+                screenOffByShow = false;
+                keepDisplayPowerOff = false;
+                if (cleanUp != null) {
+                    cleanUp.setRestoreDisplayPower(false);
+                }
             }
         }
-        if (Device.isScreenOn(0)) {
-            Device.pressReleaseKeycode(KeyEvent.KEYCODE_SLEEP, 0, Device.INJECT_MODE_ASYNC);
-            Ln.i("Device screen turned off (lock on hide)");
-        }
+        new Thread(() -> {
+            long start = SystemClock.uptimeMillis();
+            // An unlock in progress (the window shown and hidden right away) may still be waking the device: wait
+            // for it to stop (it stops before typing the PIN when the window is hidden), so that the screen state
+            // read below is final
+            while (unlocking.get() && SystemClock.uptimeMillis() - start < 3000) {
+                SystemClock.sleep(20);
+            }
+            boolean lockedNow = ServiceManager.getWindowManager().lockNow();
+            boolean wentOff = false;
+            for (int attempt = 0; attempt < 3 && !wentOff; ++attempt) {
+                if (Device.isScreenOn(0)) {
+                    Device.pressReleaseKeycode(KeyEvent.KEYCODE_SLEEP, 0, Device.INJECT_MODE_ASYNC);
+                }
+                long deadline = SystemClock.uptimeMillis() + 1000;
+                while (SystemClock.uptimeMillis() < deadline) {
+                    if (!Device.isScreenOn(0)) {
+                        // Off at least once: never turn it off again (the user may turn it back on)
+                        wentOff = true;
+                        break;
+                    }
+                    SystemClock.sleep(50);
+                }
+            }
+            // Without lockNow, the keyguard may lock only after the device "lock after" delay
+            long deadline = SystemClock.uptimeMillis() + (lockedNow ? 1000 : 0);
+            boolean locked = WindowManager.isDeviceLocked();
+            while (!locked && SystemClock.uptimeMillis() < deadline) {
+                SystemClock.sleep(50);
+                locked = WindowManager.isDeviceLocked();
+            }
+            long elapsed = SystemClock.uptimeMillis() - start;
+            if (wentOff && locked) {
+                Ln.i("Lock on hide: screen off and locked in " + elapsed + " ms");
+            } else {
+                Ln.w("Lock on hide: screen off " + wentOff + ", locked " + locked + " after " + elapsed + " ms");
+            }
+        }, "lock-on-hide").start();
     }
 
     // The client sends a heartbeat after 5 s without any other message. A hidden (paused) session never writes
@@ -1136,6 +1175,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 }
                 int failedBefore = getFailedPasswordAttempts();
                 for (int i = 0; i < pin.length(); ++i) {
+                    if (videoPaused) {
+                        // Hidden meanwhile: do not unlock a device nobody is looking at
+                        Ln.i("Unlock cancelled: the window was hidden");
+                        return;
+                    }
                     int digit = pin.charAt(i) - '0';
                     if (digit < 0 || digit > 9) {
                         Ln.w("Unlock: the PIN must contain only digits");
@@ -1170,6 +1214,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 setUhidAttached(!videoPaused);
                 if (!videoPaused) {
                     setScreenOffWhileShown(true);
+                } else if (lockOnHide) {
+                    // Hidden during the unlock (which may have completed after the lock): lock again
+                    lockDevice();
                 }
             }
         }, "unlock").start();

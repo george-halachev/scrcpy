@@ -5,6 +5,7 @@ import com.genymobile.scrcpy.util.Ln;
 
 import android.annotation.TargetApi;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.IInterface;
 import android.view.IDisplayWindowListener;
 
@@ -76,6 +77,21 @@ public final class WindowManager {
             return (boolean) manager.getClass().getMethod("isKeyguardLocked").invoke(manager);
         } catch (ReflectiveOperationException e) {
             Ln.e("Could not invoke method", e);
+            return false;
+        }
+    }
+
+    /**
+     * Lock the device now (show the keyguard), ignoring the "lock after the screen turns off" delay.
+     *
+     * @return {@code true} on success
+     */
+    public boolean lockNow() {
+        try {
+            manager.getClass().getMethod("lockNow", Bundle.class).invoke(manager, (Object) null);
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Ln.w("Could not lock the device now: " + e);
             return false;
         }
     }
