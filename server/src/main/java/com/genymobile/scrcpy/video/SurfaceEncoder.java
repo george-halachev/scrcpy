@@ -124,6 +124,7 @@ public class SurfaceEncoder implements AsyncProcessor {
                         break;
                     }
                     Ln.i("Video resumed");
+                    resumedAt = SystemClock.uptimeMillis();
                     // Preserve the reasons, and handle any reset requested meanwhile (termination, display changes)
                     retainedResetReasons = resetReasons & ~CaptureControl.RESET_REASON_PAUSED;
                     alive = !stopped.get();
@@ -140,14 +141,22 @@ public class SurfaceEncoder implements AsyncProcessor {
                 boolean mediaCodecStarted = false;
                 boolean captureStarted = false;
                 try {
+                    long t0 = SystemClock.uptimeMillis();
                     mediaCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                     surface = mediaCodec.createInputSurface();
+                    long t1 = SystemClock.uptimeMillis();
 
                     capture.start(surface);
                     captureStarted = true;
+                    long t2 = SystemClock.uptimeMillis();
 
                     mediaCodec.start();
                     mediaCodecStarted = true;
+                    long t3 = SystemClock.uptimeMillis();
+                    if (resumedAt != 0) {
+                        resumeTimings = "prepare " + (t0 - resumedAt) + ", configure " + (t1 - t0) + ", capture start " + (t2 - t1)
+                                + ", codec start " + (t3 - t2);
+                    }
 
                     // Set the MediaCodec instance to "interrupt" (by signaling an EOS) on reset
                     captureControl.setRunningMediaCodec(mediaCodec);
@@ -265,6 +274,10 @@ public class SurfaceEncoder implements AsyncProcessor {
         return 0;
     }
 
+    // Time to the first frame after a resume (logged)
+    private long resumedAt;
+    private String resumeTimings = "";
+
     private void encode(MediaCodec codec, Streamer streamer) throws IOException {
         MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
 
@@ -280,6 +293,10 @@ public class SurfaceEncoder implements AsyncProcessor {
                         // If this is not a config packet, then it contains a frame
                         firstFrameSent = true;
                         consecutiveErrors = 0;
+                        if (resumedAt != 0) {
+                            Ln.i("First frame after resume: " + (SystemClock.uptimeMillis() - resumedAt) + " ms (" + resumeTimings + ")");
+                            resumedAt = 0;
+                        }
                     }
 
                     ByteBuffer codecBuffer = codec.getOutputBuffer(outputBufferId);
