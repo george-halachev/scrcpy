@@ -33,6 +33,7 @@ src = [
     'src/recorder.c',
     'src/scrcpy.c',
     'src/screen.c',
+    'src/titlebar.c',
     'src/sdl_hints.c',
     'src/server.c',
     'src/texture.c',
@@ -177,6 +178,9 @@ endif
 if host_machine.system() == 'windows'
     dependencies += cc.find_library('mingw32')
     dependencies += cc.find_library('ws2_32')
+    dependencies += cc.find_library('gdi32')
+    dependencies += cc.find_library('comctl32')
+    dependencies += cc.find_library('uxtheme')
 endif
 
 check_functions = [

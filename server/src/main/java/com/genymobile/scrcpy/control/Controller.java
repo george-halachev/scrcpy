@@ -110,9 +110,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
 
     private boolean keepDisplayPowerOff;
 
-    // --screen-off-while-shown: the device panel is off while the video is not paused
-    private final boolean screenOffWhileShown;
+    // --screen-off-while-shown (or SET_SHOW_OPTIONS): the device panel is off while the video is not paused
+    private volatile boolean screenOffWhileShown;
     private boolean screenOffByShow;
+    // SET_SHOW_OPTIONS: turn the device screen off (lock) when the video is paused (the window is hidden)
+    private volatile boolean lockOnHide;
 
     // Used for resetting video encoding on RESET_VIDEO message or for sending camera controls
     private SurfaceCapture surfaceCapture;
@@ -356,6 +358,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 return true;
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 setVideoPaused(msg.getOn());
+                return true;
+            case ControlMessage.TYPE_SET_SHOW_OPTIONS:
+                if (!camera) {
+                    setShowOptions(msg.getId());
+                }
                 return true;
             case ControlMessage.TYPE_WAKE_AND_UNLOCK:
                 if (!camera) {
@@ -997,6 +1004,40 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }
     }
 
+    private synchronized void setShowOptions(int flags) {
+        boolean screenOff = (flags & ControlMessage.SHOW_OPTION_SCREEN_OFF) != 0;
+        lockOnHide = (flags & ControlMessage.SHOW_OPTION_LOCK_ON_HIDE) != 0;
+        Ln.i("Show options: screen off while shown " + screenOff + ", lock on hide " + lockOnHide);
+        if (screenOff == screenOffWhileShown) {
+            return;
+        }
+        if (!screenOff) {
+            // Turn the panel back on now if it was turned off for the shown window
+            setScreenOffWhileShown(false);
+        }
+        screenOffWhileShown = screenOff;
+        if (screenOff && !videoPaused && !unlocking.get()) {
+            setScreenOffWhileShown(true);
+        }
+    }
+
+    /**
+     * Turn the device screen off (it locks as configured on the device), without turning the panel back on first.
+     */
+    private synchronized void lockDevice() {
+        if (screenOffByShow) {
+            screenOffByShow = false;
+            keepDisplayPowerOff = false;
+            if (cleanUp != null) {
+                cleanUp.setRestoreDisplayPower(false);
+            }
+        }
+        if (Device.isScreenOn(0)) {
+            Device.pressReleaseKeycode(KeyEvent.KEYCODE_SLEEP, 0, Device.INJECT_MODE_ASYNC);
+            Ln.i("Device screen turned off (lock on hide)");
+        }
+    }
+
     private void resetVideo() {
         if (surfaceCapture != null) {
             Ln.i("Video capture reset");
@@ -1241,9 +1282,16 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
 
     private void setVideoPaused(boolean paused) {
         videoPaused = paused;
-        if (paused || !unlocking.get()) {
-            setUhidAttached(!paused);
-            setScreenOffWhileShown(!paused);
+        if (paused) {
+            setUhidAttached(false);
+            if (lockOnHide && displayId == 0) {
+                lockDevice();
+            } else {
+                setScreenOffWhileShown(false);
+            }
+        } else if (!unlocking.get()) {
+            setUhidAttached(true);
+            setScreenOffWhileShown(true);
         } else {
             Ln.d("UHID devices attached and screen turned off after the unlock");
         }

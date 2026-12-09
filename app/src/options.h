@@ -355,6 +355,9 @@ struct scrcpy_options {
     bool legacy_paste;
     bool power_off_on_close;
     bool screen_off_while_shown;
+    bool custom_titlebar;
+    bool lock_on_hide;
+    const char *toggles_file;
     bool clipboard_autosync;
     bool downsize_on_error;
     bool tcpip;

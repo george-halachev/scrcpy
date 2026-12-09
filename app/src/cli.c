@@ -38,6 +38,9 @@ enum {
     OPT_PC_NAV_KEYS,
     OPT_CLIPBOARD_TO_DEVICE,
     OPT_KEYBOARD_LANGUAGES,
+    OPT_CUSTOM_TITLEBAR,
+    OPT_LOCK_ON_HIDE,
+    OPT_TOGGLES_FILE,
     OPT_MAX_FPS,
     OPT_DISPLAY_ID,
     OPT_RENDER_DRIVER,
@@ -229,6 +232,27 @@ static const struct sc_option options[] = {
                 "example \"0409:-613867059,0402:505986749\". With "
                 "--keyboard=uhid, Android maps the keys with the physical "
                 "layout chosen for that language.",
+    },
+    {
+        .longopt_id = OPT_CUSTOM_TITLEBAR,
+        .longopt = "custom-titlebar",
+        .text = "Draw our own title bar (Windows): minimize, maximize and close "
+                "buttons plus toggles for audio, the device screen kept off "
+                "while shown, and the device locked when hidden.",
+    },
+    {
+        .longopt_id = OPT_LOCK_ON_HIDE,
+        .longopt = "lock-on-hide",
+        .text = "Turn the device screen off (locking it) when the window is "
+                "hidden.",
+    },
+    {
+        .longopt_id = OPT_TOGGLES_FILE,
+        .longopt = "toggles-file",
+        .argdesc = "path",
+        .text = "Remember the title bar toggles (audio, screen off while "
+                "shown, lock on hide) in this file: read on start, overriding "
+                "the options, and written on each change.",
     },
     {
         .longopt_id = OPT_CLIPBOARD_TO_DEVICE,
@@ -2795,6 +2819,15 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
                 break;
             case OPT_PC_NAV_KEYS:
                 opts->pc_nav_keys = true;
+                break;
+            case OPT_CUSTOM_TITLEBAR:
+                opts->custom_titlebar = true;
+                break;
+            case OPT_LOCK_ON_HIDE:
+                opts->lock_on_hide = true;
+                break;
+            case OPT_TOGGLES_FILE:
+                opts->toggles_file = optarg;
                 break;
             case OPT_KEYBOARD_LANGUAGES:
                 opts->keyboard_languages = optarg;

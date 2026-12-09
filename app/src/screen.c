@@ -10,6 +10,7 @@
 #include "events.h"
 #include "icon.h"
 #include "options.h"
+#include "titlebar.h"
 #include "util/acksync.h"
 #include "util/log.h"
 #include "util/sdl.h"
@@ -44,6 +45,21 @@ sc_screen_wake_and_unlock(struct sc_screen *screen);
 
 static void
 sc_screen_read_unlock_pin(struct sc_screen *screen, const char *path);
+
+static void
+sc_screen_load_toggles(struct sc_screen *screen);
+
+static void
+sc_screen_save_toggles(struct sc_screen *screen);
+
+static void
+sc_screen_update_toggles(struct sc_screen *screen);
+
+static void
+sc_screen_send_show_options(struct sc_screen *screen);
+
+static void
+sc_screen_titlebar_action(struct sc_screen *screen, int action);
 
 #define DISPLAY_MARGINS 96
 
@@ -80,6 +96,27 @@ is_windowed(struct sc_screen *screen) {
     return !(SDL_GetWindowFlags(screen->window) & (SDL_WINDOW_FULLSCREEN
                                                  | SDL_WINDOW_MINIMIZED
                                                  | SDL_WINDOW_MAXIMIZED));
+}
+
+// The window size and position excluding our title bar (--custom-titlebar):
+// the content area, which is what SDL sizes and positions
+static struct sc_size
+sc_screen_get_window_size(struct sc_screen *screen) {
+    struct sc_size size = sc_sdl_get_window_size(screen->window);
+    if (screen->custom_titlebar) {
+        int h = sc_titlebar_get_height();
+        size.height = (int) size.height > h ? size.height - h : 0;
+    }
+    return size;
+}
+
+static struct sc_point
+sc_screen_get_window_position(struct sc_screen *screen) {
+    struct sc_point point = sc_sdl_get_window_position(screen->window);
+    if (screen->custom_titlebar) {
+        point.y += sc_titlebar_get_position_offset();
+    }
+    return point;
 }
 
 // get the preferred display bounds (i.e. the screen bounds with some margins)
@@ -281,10 +318,13 @@ compute_content_rect(struct sc_size window_size, struct sc_size content_size,
 
 static void
 sc_screen_update_content_rect(struct sc_screen *screen) {
-    struct sc_size window_size = sc_sdl_get_window_size(screen->window);
+    struct sc_size window_size = sc_screen_get_window_size(screen);
     compute_content_rect(window_size, screen->content_size,
                          screen->is_icon_active, screen->render_fit,
                          &screen->rect);
+    if (screen->custom_titlebar) {
+        screen->rect.y += sc_titlebar_get_height();
+    }
 }
 
 // render the texture to the renderer
@@ -383,7 +423,9 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
                          * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
             float text_h = SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
             float x = (out_w / ts - text_w) / 2;
-            float y = 16 * scale / ts;
+            float bar = screen->custom_titlebar
+                      ? sc_titlebar_get_height() * scale : 0;
+            float y = (16 * scale + bar) / ts;
             float pad = 3;
             SDL_FRect box = {
                 .x = x - pad,
@@ -402,6 +444,9 @@ sc_screen_render(struct sc_screen *screen, bool update_content_rect) {
     }
 
 end:
+    if (screen->custom_titlebar) {
+        sc_titlebar_render(renderer);
+    }
     sc_sdl_render_present(renderer);
 }
 
@@ -651,6 +696,18 @@ sc_screen_init(struct sc_screen *screen,
         SDL_AddTimer(300, sc_screen_clipboard_poll_cb, NULL);
     }
 #endif
+    screen->custom_titlebar = false;
+    screen->screen_off_while_shown = params->screen_off_while_shown;
+    screen->lock_on_hide = params->lock_on_hide;
+    screen->toggles_file = NULL;
+    if (params->toggles_file) {
+        screen->toggles_file = strdup(params->toggles_file);
+        if (!screen->toggles_file) {
+            LOG_OOM();
+        } else {
+            sc_screen_load_toggles(screen);
+        }
+    }
     screen->unlock_pin[0] = '\0';
     if (params->unlock_pin_file) {
         sc_screen_read_unlock_pin(screen, params->unlock_pin_file);
@@ -748,6 +805,13 @@ sc_screen_init(struct sc_screen *screen,
         LOGE("Could not create renderer: %s", SDL_GetError());
         goto error_destroy_window;
     }
+
+    if (params->custom_titlebar) {
+        screen->custom_titlebar = sc_titlebar_init(screen->window);
+        sc_screen_update_toggles(screen);
+    }
+    // The device applies them (screen off while shown, lock on hide)
+    sc_screen_send_show_options(screen);
 
 #ifdef SC_DISPLAY_FORCE_OPENGL_CORE_PROFILE
     screen->gl_context = NULL;
@@ -930,6 +994,10 @@ sc_screen_show_initial_window(struct sc_screen *screen) {
     set_aspect_ratio(screen, screen->content_size);
     sc_sdl_set_window_size(screen->window, window_size);
     sc_sdl_set_window_position(screen->window, position);
+    if (screen->custom_titlebar && screen->req.x == SC_WINDOW_POSITION_UNDEFINED
+            && screen->req.y == SC_WINDOW_POSITION_UNDEFINED) {
+        sc_titlebar_center_window();
+    }
 
     if (screen->req.fullscreen) {
         sc_screen_toggle_fullscreen(screen);
@@ -985,6 +1053,10 @@ sc_screen_destroy(struct sc_screen *screen) {
         sc_disconnect_destroy(&screen->disconnect);
     }
     free(screen->clipboard_last_sent);
+    free(screen->toggles_file);
+    if (screen->custom_titlebar) {
+        sc_titlebar_destroy();
+    }
     sc_texture_destroy(&screen->tex);
     av_frame_free(&screen->frame);
 #ifdef SC_DISPLAY_FORCE_OPENGL_CORE_PROFILE
@@ -1022,7 +1094,7 @@ resize_for_content(struct sc_screen *screen, struct sc_size old_content_size,
 
     struct sc_size target_size = new_content_size;
     if (!screen->flex_display) {
-        struct sc_size window_size = sc_sdl_get_window_size(screen->window);
+        struct sc_size window_size = sc_screen_get_window_size(screen);
         // Scale proportionally
         target_size.width = (uint32_t) window_size.width * target_size.width
                           / old_content_size.width;
@@ -1045,7 +1117,7 @@ set_content_size(struct sc_screen *screen, struct sc_size new_content_size,
             resize_for_content(screen, screen->content_size, new_content_size);
         } else if (screen->flex_display) {
             // Force a display resize, the client cannot resize in fullscreen
-            struct sc_size size = sc_sdl_get_window_size(screen->window);
+            struct sc_size size = sc_screen_get_window_size(screen);
             sc_screen_request_resize_display(screen, size.width, size.height);
         } else if (!screen->resize_pending) {
             // Store the windowed size to be able to compute the optimal size
@@ -1222,7 +1294,7 @@ sc_screen_resize_to_fit(struct sc_screen *screen) {
         return;
     }
 
-    struct sc_size window_size = sc_sdl_get_window_size(screen->window);
+    struct sc_size window_size = sc_screen_get_window_size(screen);
 
     if (screen->render_fit == SC_RENDER_FIT_UNSCALED) {
         struct sc_size content_size = screen->content_size;
@@ -1239,7 +1311,7 @@ sc_screen_resize_to_fit(struct sc_screen *screen) {
         }
         assert(x_offset >= 0 && y_offset >= 0);
         if (x_offset || y_offset) {
-            struct sc_point pos = sc_sdl_get_window_position(screen->window);
+            struct sc_point pos = sc_screen_get_window_position(screen);
             pos.x += x_offset;
             pos.y += y_offset;
             sc_sdl_set_window_position(screen->window, pos);
@@ -1252,7 +1324,7 @@ sc_screen_resize_to_fit(struct sc_screen *screen) {
 
     assert(screen->render_fit == SC_RENDER_FIT_LETTERBOX);
 
-    struct sc_point point = sc_sdl_get_window_position(screen->window);
+    struct sc_point point = sc_screen_get_window_position(screen);
 
     struct sc_size optimal_size =
         get_optimal_size(window_size, screen->content_size, false);
@@ -1545,6 +1617,104 @@ sc_screen_toggle_audio(struct sc_screen *screen) {
     sc_screen_show_toast(screen, screen->audio_user_paused ? "Audio: OFF"
                                                            : "Audio: ON");
     sc_screen_update_audio_paused(screen);
+    sc_screen_update_toggles(screen);
+    sc_screen_save_toggles(screen);
+}
+
+static void
+sc_screen_send_show_options(struct sc_screen *screen) {
+    if (!screen->controller) {
+        return;
+    }
+    struct sc_control_msg msg;
+    msg.type = SC_CONTROL_MSG_TYPE_SET_SHOW_OPTIONS;
+    msg.set_show_options.flags =
+        (screen->screen_off_while_shown ? SC_SHOW_OPTION_SCREEN_OFF : 0)
+      | (screen->lock_on_hide ? SC_SHOW_OPTION_LOCK_ON_HIDE : 0);
+    if (!sc_controller_push_msg(screen->controller, &msg)) {
+        LOGW("Could not request 'set show options'");
+    }
+}
+
+static void
+sc_screen_update_toggles(struct sc_screen *screen) {
+    if (!screen->custom_titlebar) {
+        return;
+    }
+    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_AUDIO,
+                           screen->audio && !screen->audio_user_paused);
+    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_SCREEN_OFF,
+                           screen->screen_off_while_shown);
+    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE,
+                           screen->lock_on_hide);
+}
+
+// Toggles file: "audio=0|1", "screen_off=0|1", "lock_on_hide=0|1" lines
+static void
+sc_screen_load_toggles(struct sc_screen *screen) {
+    FILE *f = fopen(screen->toggles_file, "r");
+    if (!f) {
+        return; // not saved yet: the options apply
+    }
+    char line[64];
+    while (fgets(line, sizeof(line), f)) {
+        char *eq = strchr(line, '=');
+        if (!eq) {
+            continue;
+        }
+        *eq = '\0';
+        bool on = eq[1] == '1';
+        if (!strcmp(line, "audio")) {
+            screen->audio_user_paused = !on;
+        } else if (!strcmp(line, "screen_off")) {
+            screen->screen_off_while_shown = on;
+        } else if (!strcmp(line, "lock_on_hide")) {
+            screen->lock_on_hide = on;
+        }
+    }
+    fclose(f);
+}
+
+static void
+sc_screen_save_toggles(struct sc_screen *screen) {
+    if (!screen->toggles_file) {
+        return;
+    }
+    FILE *f = fopen(screen->toggles_file, "w");
+    if (!f) {
+        LOGW("Could not write %s", screen->toggles_file);
+        return;
+    }
+    fprintf(f, "audio=%d\nscreen_off=%d\nlock_on_hide=%d\n",
+            !screen->audio_user_paused, screen->screen_off_while_shown,
+            screen->lock_on_hide);
+    fclose(f);
+}
+
+static void
+sc_screen_titlebar_action(struct sc_screen *screen, int action) {
+    switch (action) {
+        case SC_TITLEBAR_TOGGLE_AUDIO:
+            sc_screen_toggle_audio(screen);
+            return;
+        case SC_TITLEBAR_TOGGLE_SCREEN_OFF:
+            screen->screen_off_while_shown = !screen->screen_off_while_shown;
+            sc_screen_show_toast(screen, screen->screen_off_while_shown
+                                         ? "Phone screen: dark"
+                                         : "Phone screen: on");
+            break;
+        case SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE:
+            screen->lock_on_hide = !screen->lock_on_hide;
+            sc_screen_show_toast(screen, screen->lock_on_hide
+                                         ? "Lock on hide: ON"
+                                         : "Lock on hide: OFF");
+            break;
+        default:
+            return;
+    }
+    sc_screen_send_show_options(screen);
+    sc_screen_update_toggles(screen);
+    sc_screen_save_toggles(screen);
 }
 
 static void
@@ -1658,6 +1828,14 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
         case SC_EVENT_KEYBOARD_LANGUAGE:
             sc_screen_send_keyboard_language(screen);
             return;
+        case SC_EVENT_TITLEBAR_REDRAW:
+            if (screen->window_shown) {
+                sc_screen_render(screen, false);
+            }
+            return;
+        case SC_EVENT_TITLEBAR_ACTION:
+            sc_screen_titlebar_action(screen, event->user.code);
+            return;
         case SDL_EVENT_WINDOW_HIDDEN:
         case SDL_EVENT_WINDOW_MINIMIZED:
             sc_screen_set_video_paused(screen, true);
@@ -1675,10 +1853,16 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
         case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
             LOGD("Switched to fullscreen mode");
             assert(screen->video);
+            if (screen->custom_titlebar) {
+                sc_titlebar_on_fullscreen(true);
+            }
             return;
         case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
             LOGD("Switched to windowed mode");
             assert(screen->video);
+            if (screen->custom_titlebar) {
+                sc_titlebar_on_fullscreen(false);
+            }
             if (is_windowed(screen)) {
                 apply_pending_resize(screen);
                 sc_screen_render(screen, true);

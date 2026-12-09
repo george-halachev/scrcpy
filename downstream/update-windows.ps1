@@ -4,6 +4,7 @@ Move our commits onto an upstream scrcpy release, rebuild, and deploy, in one st
     pwsh -File downstream\update-windows.ps1              # latest upstream release
     pwsh -File downstream\update-windows.ps1 -Tag v5.1    # a specific release
     pwsh -File downstream\update-windows.ps1 -NoRebase    # just rebuild and deploy the current master
+    pwsh -File downstream\update-windows.ps1 -NoRebase -NoDeploy   # only build, into %TEMP%\scrcpy-downstream\staging
 
 1. Fetches upstream tags and rebases master (upstream tag + our commits) onto the release tag, then
    force-pushes master to origin. On a conflict it stops: resolve, `git rebase --continue`, rerun with -NoRebase.
@@ -15,6 +16,7 @@ Move our commits onto an upstream scrcpy release, rebuild, and deploy, in one st
 param(
     [string]$Tag,
     [switch]$NoRebase,
+    [switch]$NoDeploy,
     [string]$DeployRoot = 'D:\Software\Portable\Android-tools\scrcpy',
     [string]$Msys2 = 'C:\msys64'
 )
@@ -81,6 +83,7 @@ OFFICIAL="`$(cygpath -u '$(& $fwd $official)')" downstream/build-windows.sh "`$(
 Invoke-Hidden (Join-Path $Msys2 'usr\bin\bash.exe') @('-l', (& $fwd $buildScript)) (Join-Path $logDir 'build.log')
 Start-Process -FilePath (Join-Path $repo 'gradlew.bat') -ArgumentList '--stop' -WorkingDirectory $repo -WindowStyle Hidden -Wait
 Write-Host "Built into $staging"
+if ($NoDeploy) { return }
 
 # 4. Deploy
 $custom = Join-Path $DeployRoot 'custom'

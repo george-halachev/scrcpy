@@ -55,7 +55,11 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_WAKE_AND_UNLOCK,
     SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED,
     SC_CONTROL_MSG_TYPE_SET_IME_SUBTYPE,
+    SC_CONTROL_MSG_TYPE_SET_SHOW_OPTIONS,
 };
+
+#define SC_SHOW_OPTION_SCREEN_OFF 1
+#define SC_SHOW_OPTION_LOCK_ON_HIDE 2
 
 enum sc_copy_key {
     SC_COPY_KEY_NONE,
@@ -141,6 +145,9 @@ struct sc_control_msg {
         struct {
             int32_t hash;
         } set_ime_subtype;
+        struct {
+            uint8_t flags; // SC_SHOW_OPTION_*
+        } set_show_options;
         struct {
             uint16_t width;
             uint16_t height;

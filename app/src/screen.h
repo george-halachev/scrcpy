@@ -132,6 +132,13 @@ struct sc_screen {
     int32_t keyboard_lang_hashes[8];
     int64_t keyboard_lang_sent; // -1: none sent yet
     SDL_TimerID keyboard_lang_timer;
+
+    // Our own title bar (--custom-titlebar, Windows) and its toggles, saved in
+    // toggles_file (if any)
+    bool custom_titlebar;
+    bool screen_off_while_shown;
+    bool lock_on_hide;
+    char *toggles_file; // owned
     bool disconnect_started;
     struct sc_disconnect disconnect;
 
@@ -182,6 +189,10 @@ struct sc_screen_params {
     bool pc_nav_keys;
     enum sc_clipboard_to_device clipboard_to_device;
     const char *keyboard_languages;
+    bool custom_titlebar;
+    bool screen_off_while_shown;
+    bool lock_on_hide;
+    const char *toggles_file;
 
     enum sc_render_fit render_fit;
     enum sc_orientation orientation;

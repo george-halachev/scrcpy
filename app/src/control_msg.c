@@ -194,6 +194,9 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
         case SC_CONTROL_MSG_TYPE_SET_IME_SUBTYPE:
             sc_write32be(&buf[1], (uint32_t) msg->set_ime_subtype.hash);
             return 5;
+        case SC_CONTROL_MSG_TYPE_SET_SHOW_OPTIONS:
+            buf[1] = msg->set_show_options.flags;
+            return 2;
         case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED: {
             size_t len = write_string(&buf[1],
                                       msg->set_clipboard_when_unlocked.text,
@@ -366,6 +369,9 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
             break;
         case SC_CONTROL_MSG_TYPE_SET_IME_SUBTYPE:
             LOG_CMSG("set ime subtype %" PRIi32, msg->set_ime_subtype.hash);
+            break;
+        case SC_CONTROL_MSG_TYPE_SET_SHOW_OPTIONS:
+            LOG_CMSG("set show options %" PRIu8, msg->set_show_options.flags);
             break;
         case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED:
             LOG_CMSG("clipboard when unlocked (%" PRIu64_ " bytes)",

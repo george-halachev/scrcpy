@@ -76,6 +76,15 @@ upstream.
   off when the window is shown (after the unlock, the device stays awake and
   mirrored) and back on when it is hidden, if the device is still awake.
 
+- **Custom title bar (Windows).** `--custom-titlebar` replaces the caption with
+  our own bar: minimize, maximize (Windows 11 snap layouts) and close, plus
+  toggle buttons for audio, the device screen kept off while shown, and the
+  device locked (screen off) when hidden (`--lock-on-hide`). The native frame
+  is kept (resize borders, shadow, rounded corners, snapping, DPI changes);
+  only the caption area becomes client area, drawn by the renderer. Toggles
+  are sent to the server with SET_SHOW_OPTIONS (type 28) and remembered in
+  `--toggles-file`.
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

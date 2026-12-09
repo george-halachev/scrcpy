@@ -35,6 +35,10 @@ public final class ControlMessage {
     public static final int TYPE_WAKE_AND_UNLOCK = 25;
     public static final int TYPE_SET_CLIPBOARD_WHEN_UNLOCKED = 26;
     public static final int TYPE_SET_IME_SUBTYPE = 27;
+    public static final int TYPE_SET_SHOW_OPTIONS = 28;
+
+    public static final int SHOW_OPTION_SCREEN_OFF = 1;
+    public static final int SHOW_OPTION_LOCK_ON_HIDE = 2;
 
     public static final long SEQUENCE_INVALID = 0;
 
@@ -175,6 +179,13 @@ public final class ControlMessage {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_START_APP;
         msg.text = name;
+        return msg;
+    }
+
+    public static ControlMessage createSetShowOptions(int flags) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_SET_SHOW_OPTIONS;
+        msg.id = flags;
         return msg;
     }
 

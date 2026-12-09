@@ -26,6 +26,8 @@ enum {
     SC_EVENT_CLIPBOARD_DEBOUNCED,
     SC_EVENT_CLIPBOARD_CHANGED,
     SC_EVENT_KEYBOARD_LANGUAGE,
+    SC_EVENT_TITLEBAR_REDRAW,
+    SC_EVENT_TITLEBAR_ACTION, // user.code: enum sc_titlebar_toggle
 };
 
 bool
