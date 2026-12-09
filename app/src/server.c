@@ -404,6 +404,9 @@ execute_server(struct sc_server *server,
     if (params->power_off_on_close) {
         ADD_PARAM("power_off_on_close=true");
     }
+    if (params->screen_off_while_shown) {
+        ADD_PARAM("screen_off_while_shown=true");
+    }
     if (!params->clipboard_autosync) {
         // By default, clipboard_autosync is true
         ADD_PARAM("clipboard_autosync=false");

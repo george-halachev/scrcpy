@@ -50,6 +50,7 @@ enum {
     OPT_LEGACY_PASTE,
     OPT_VIDEO_ENCODER,
     OPT_POWER_OFF_ON_CLOSE,
+    OPT_SCREEN_OFF_WHILE_SHOWN,
     OPT_V4L2_SINK,
     OPT_VIDEO_BUFFER,
     OPT_V4L2_BUFFER,
@@ -826,6 +827,13 @@ static const struct sc_option options[] = {
         .longopt_id = OPT_POWER_OFF_ON_CLOSE,
         .longopt = "power-off-on-close",
         .text = "Turn the device screen off when closing scrcpy.",
+    },
+    {
+        .longopt_id = OPT_SCREEN_OFF_WHILE_SHOWN,
+        .longopt = "screen-off-while-shown",
+        .text = "Keep the device screen (panel) off while the window is shown "
+                "and the video is not paused, after any unlock, and turn it "
+                "back on when the window is hidden (if the device is awake).",
     },
     {
         .longopt_id = OPT_PREFER_TEXT,
@@ -2882,6 +2890,9 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
             case OPT_POWER_OFF_ON_CLOSE:
                 opts->power_off_on_close = true;
                 break;
+            case OPT_SCREEN_OFF_WHILE_SHOWN:
+                opts->screen_off_while_shown = true;
+                break;
             case OPT_VIDEO_BUFFER:
                 if (!parse_buffering_time(optarg, &opts->video_buffer)) {
                     return false;
@@ -3611,6 +3622,11 @@ parse_args_with_getopt(struct scrcpy_cli_args *args, int argc, char *argv[],
         }
         if (opts->power_off_on_close) {
             LOGE("Cannot request power off on close if control is disabled");
+            return false;
+        }
+        if (opts->screen_off_while_shown) {
+            LOGE("Cannot turn the screen off while shown if control is "
+                 "disabled");
             return false;
         }
         if (opts->start_app) {

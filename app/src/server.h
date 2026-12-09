@@ -61,6 +61,7 @@ struct sc_server_params {
     bool stay_awake;
     bool force_adb_forward;
     bool power_off_on_close;
+    bool screen_off_while_shown;
     bool clipboard_autosync;
     bool downsize_on_error;
     bool tcpip;

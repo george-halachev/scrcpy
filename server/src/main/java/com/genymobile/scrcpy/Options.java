@@ -60,6 +60,7 @@ public class Options {
     private String videoEncoder;
     private String audioEncoder;
     private boolean powerOffScreenOnClose;
+    private boolean screenOffWhileShown;
     private boolean clipboardAutosync = true;
     private boolean downsizeOnError = true;
     private boolean cleanup = true;
@@ -230,6 +231,10 @@ public class Options {
 
     public String getAudioEncoder() {
         return audioEncoder;
+    }
+
+    public boolean getScreenOffWhileShown() {
+        return screenOffWhileShown;
     }
 
     public boolean getPowerOffScreenOnClose() {
@@ -460,6 +465,9 @@ public class Options {
                     if (!value.isEmpty()) {
                         options.audioEncoder = value;
                     }
+                    break;
+                case "screen_off_while_shown":
+                    options.screenOffWhileShown = Boolean.parseBoolean(value);
                     break;
                 case "power_off_on_close":
                     options.powerOffScreenOnClose = Boolean.parseBoolean(value);

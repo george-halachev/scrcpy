@@ -110,6 +110,10 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
 
     private boolean keepDisplayPowerOff;
 
+    // --screen-off-while-shown: the device panel is off while the video is not paused
+    private final boolean screenOffWhileShown;
+    private boolean screenOffByShow;
+
     // Used for resetting video encoding on RESET_VIDEO message or for sending camera controls
     private SurfaceCapture surfaceCapture;
 
@@ -129,10 +133,12 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             this.clipboardAutosync = false;
             this.powerOn = false;
             this.keepActive = false;
+            this.screenOffWhileShown = false;
             return;
         }
 
         this.displayId = options.getDisplayId();
+        this.screenOffWhileShown = options.getScreenOffWhileShown();
 
         this.clipboardAutosync = options.getClipboardAutosync();
         this.powerOn = options.getPowerOn();
@@ -964,6 +970,33 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }
     }
 
+    /**
+     * --screen-off-while-shown: turn the device panel off when shown (the device stays awake and mirrored), back on
+     * when hidden. Only for the main display; nothing is changed if the device is asleep.
+     */
+    private synchronized void setScreenOffWhileShown(boolean shown) {
+        if (!screenOffWhileShown || displayId != 0) {
+            return;
+        }
+        if (shown) {
+            if (!screenOffByShow && Device.isScreenOn(0)) {
+                setDisplayPower(false);
+                screenOffByShow = true;
+            }
+        } else if (screenOffByShow) {
+            screenOffByShow = false;
+            if (Device.isScreenOn(0)) {
+                setDisplayPower(true);
+            } else {
+                // Asleep: the next wake turns the panel on
+                keepDisplayPowerOff = false;
+                if (cleanUp != null) {
+                    cleanUp.setRestoreDisplayPower(false);
+                }
+            }
+        }
+    }
+
     private void resetVideo() {
         if (surfaceCapture != null) {
             Ln.i("Video capture reset");
@@ -1053,8 +1086,12 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 }
             } finally {
                 unlocking.set(false);
-                // Attach the keyboard deferred by setVideoPaused(false) (unless paused again meanwhile)
+                // Attach the keyboard and turn the panel off, deferred by setVideoPaused(false) (unless paused again
+                // meanwhile)
                 setUhidAttached(!videoPaused);
+                if (!videoPaused) {
+                    setScreenOffWhileShown(true);
+                }
             }
         }, "unlock").start();
     }
@@ -1206,8 +1243,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         videoPaused = paused;
         if (paused || !unlocking.get()) {
             setUhidAttached(!paused);
+            setScreenOffWhileShown(!paused);
         } else {
-            Ln.d("UHID devices: attached after the unlock");
+            Ln.d("UHID devices attached and screen turned off after the unlock");
         }
         if (paused && autoRotationHeld) {
             autoRotationHeld = false;

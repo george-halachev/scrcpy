@@ -72,6 +72,10 @@ upstream.
   recreated only after it ends: a keyboard plugged in at wake delays the PIN pad
   (unlock from sleep ~0.59 s before, ~0.47 s after).
 
+- **Screen off while shown.** `--screen-off-while-shown` turns the device panel
+  off when the window is shown (after the unlock, the device stays awake and
+  mirrored) and back on when it is hidden, if the device is still awake.
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:
