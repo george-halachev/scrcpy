@@ -288,6 +288,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
 
     @Override
     public void start(TerminationListener listener) {
+        terminationListener = listener;
         if (keepActive) {
             startKeepActiveThread();
         }
@@ -349,7 +350,12 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             return false;
         }
 
+        lastMessageTime = SystemClock.uptimeMillis();
         int type = msg.getType();
+        if (type == ControlMessage.TYPE_HEARTBEAT) {
+            startHeartbeatWatchdog();
+            return true;
+        }
 
         // Events for all sources (display or camera)
         switch (type) {
@@ -1036,6 +1042,38 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             Device.pressReleaseKeycode(KeyEvent.KEYCODE_SLEEP, 0, Device.INJECT_MODE_ASYNC);
             Ln.i("Device screen turned off (lock on hide)");
         }
+    }
+
+    // The client sends a heartbeat after 5 s without any other message. A hidden (paused) session never writes
+    // anything, so it would never notice a dead connection (the client killed, the network gone) and would stay
+    // alive forever, with its UHID keyboard attached: exit after 30 s without any message.
+    private static final long HEARTBEAT_TIMEOUT_MS = 30_000;
+    private volatile long lastMessageTime;
+    private TerminationListener terminationListener;
+    private Thread heartbeatWatchdog;
+
+    private void startHeartbeatWatchdog() {
+        if (heartbeatWatchdog != null) {
+            return;
+        }
+        heartbeatWatchdog = new Thread(() -> {
+            while (true) {
+                SystemClock.sleep(5000);
+                long idle = SystemClock.uptimeMillis() - lastMessageTime;
+                if (idle > HEARTBEAT_TIMEOUT_MS) {
+                    Ln.w("No message from the client for " + idle / 1000 + " s, exiting");
+                    if (terminationListener != null) {
+                        terminationListener.onTerminated(true);
+                    }
+                    // In case the normal termination blocks
+                    SystemClock.sleep(10_000);
+                    Ln.w("Forcing exit");
+                    System.exit(1);
+                }
+            }
+        }, "heartbeat-watchdog");
+        heartbeatWatchdog.setDaemon(true);
+        heartbeatWatchdog.start();
     }
 
     private void resetVideo() {

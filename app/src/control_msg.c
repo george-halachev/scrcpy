@@ -225,6 +225,7 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
         case SC_CONTROL_MSG_TYPE_RESET_VIDEO:
         case SC_CONTROL_MSG_TYPE_CAMERA_ZOOM_IN:
         case SC_CONTROL_MSG_TYPE_CAMERA_ZOOM_OUT:
+        case SC_CONTROL_MSG_TYPE_HEARTBEAT:
             // no additional data
             return 1;
         default:
@@ -358,6 +359,9 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
             break;
         case SC_CONTROL_MSG_TYPE_RESET_VIDEO:
             LOG_CMSG("reset video");
+            break;
+        case SC_CONTROL_MSG_TYPE_HEARTBEAT:
+            LOG_CMSG("heartbeat");
             break;
         case SC_CONTROL_MSG_TYPE_SET_VIDEO_PAUSED:
             LOG_CMSG("set video paused %s",

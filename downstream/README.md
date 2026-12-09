@@ -85,6 +85,13 @@ upstream.
   are sent to the server with SET_SHOW_OPTIONS (type 28) and remembered in
   `--toggles-file`.
 
+- **Heartbeat.** The client sends HEARTBEAT (type 29) after 5 s without any
+  other control message, and the server exits after 30 s without any message.
+  A hidden (paused) session never writes, so it could not notice a dead
+  connection; orphaned servers kept their UHID keyboard attached, the next
+  session's keyboard then got another descriptor (wrong per-keyboard layout,
+  "Physical keyboards configured" notification).
+
 ## Build (Windows)
 
 From an MSYS2 UCRT64 shell, with `JAVA_HOME` and `ANDROID_HOME` set:

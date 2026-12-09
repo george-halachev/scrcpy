@@ -3,6 +3,7 @@
 #include <assert.h>
 
 #include "util/log.h"
+#include "util/tick.h"
 
 // Drop droppable events above this limit
 #define SC_CONTROL_MSG_QUEUE_LIMIT 60
@@ -167,10 +168,22 @@ run_controller(void *data) {
 
     for (;;) {
         sc_mutex_lock(&controller->mutex);
+        // After 5 seconds without any message, send a heartbeat: the server
+        // exits when the client is gone (a hidden, paused session never
+        // writes anything, so it could not notice a dead connection)
+        bool heartbeat = false;
         while (!controller->stopped
                 && !controller->resize_display.width
                 && sc_vecdeque_is_empty(&controller->queue)) {
-            sc_cond_wait(&controller->msg_cond, &controller->mutex);
+            sc_tick deadline = sc_tick_now() + SC_TICK_FROM_SEC(5);
+            if (!sc_cond_timedwait(&controller->msg_cond, &controller->mutex,
+                                   deadline)
+                    && !controller->stopped
+                    && !controller->resize_display.width
+                    && sc_vecdeque_is_empty(&controller->queue)) {
+                heartbeat = true;
+                break;
+            }
         }
         if (controller->stopped) {
             // stop immediately, do not process further msgs
@@ -180,11 +193,14 @@ run_controller(void *data) {
         }
 
         bool has_resize_display = controller->resize_display.width;
-        assert(has_resize_display || !sc_vecdeque_is_empty(&controller->queue));
+        assert(heartbeat || has_resize_display
+                         || !sc_vecdeque_is_empty(&controller->queue));
 
         struct sc_control_msg msg;
 
-        if (has_resize_display) {
+        if (heartbeat) {
+            msg.type = SC_CONTROL_MSG_TYPE_HEARTBEAT;
+        } else if (has_resize_display) {
             msg.type = SC_CONTROL_MSG_TYPE_RESIZE_DISPLAY;
             msg.resize_display.width = controller->resize_display.width;
             msg.resize_display.height = controller->resize_display.height;
