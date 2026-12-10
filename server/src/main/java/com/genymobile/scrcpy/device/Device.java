@@ -218,36 +218,6 @@ public final class Device {
     }
 
     /**
-     * The display "fixed to user rotation" mode ("cmd window fixed-to-user-rotation"): "default", "enabled",
-     * "disabled" or "enabled_if_no_auto_rotation"; null if unknown.
-     */
-    public static String getFixedToUserRotation() {
-        try {
-            Process p = new ProcessBuilder("cmd", "window", "fixed-to-user-rotation").redirectErrorStream(true).start();
-            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()))) {
-                String line = r.readLine();
-                p.waitFor();
-                return line != null && line.trim().matches("[a-z_]+") ? line.trim() : null;
-            }
-        } catch (java.io.IOException | InterruptedException e) {
-            Ln.w("Could not get fixed-to-user-rotation: " + e.getMessage());
-            return null;
-        }
-    }
-
-    /**
-     * Set the display "fixed to user rotation" mode. "enabled": the user rotation applies even to apps that request
-     * an orientation (a portrait-only launcher would otherwise keep the device in portrait).
-     */
-    public static void setFixedToUserRotation(String mode) {
-        try {
-            new ProcessBuilder("cmd", "window", "fixed-to-user-rotation", mode).redirectErrorStream(true).start().waitFor();
-        } catch (java.io.IOException | InterruptedException e) {
-            Ln.w("Could not set fixed-to-user-rotation: " + e.getMessage());
-        }
-    }
-
-    /**
      * Restore a rotation lock (auto-rotation was disabled before rotateDeviceAndHold()).
      */
     public static void restoreLockedRotation(int displayId, int rotation) {
