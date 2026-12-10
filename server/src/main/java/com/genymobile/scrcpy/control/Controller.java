@@ -447,11 +447,19 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                         // Until the video is paused, then restore the previous state: auto-rotation, or the rotation
                         // that was locked
                         int rotationBefore = Device.getCurrentRotation(0);
+                        String fixedBefore = null;
+                        if (!rotationHeld) {
+                            // Apply the rotation even if the foreground app requests an orientation (for example a
+                            // portrait-only launcher)
+                            fixedBefore = Device.getFixedToUserRotation();
+                            Device.setFixedToUserRotation("enabled");
+                        }
                         boolean wasAuto = Device.rotateDeviceAndHold(0);
                         if (!rotationHeld) {
                             rotationHeld = true;
                             rotationHeldWasAuto = wasAuto;
                             rotationBeforeHeld = rotationBefore;
+                            fixedToUserRotationBefore = fixedBefore != null ? fixedBefore : "default";
                             if (wasAuto && cleanUp != null) {
                                 cleanUp.setRestoreAutoRotation(true);
                             }
@@ -1232,6 +1240,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     private boolean rotationHeld;
     private boolean rotationHeldWasAuto;
     private int rotationBeforeHeld;
+    private String fixedToUserRotationBefore;
 
     // UHID devices (the keyboard of --keyboard=uhid) exist only while the video is not paused: a session kept
     // hidden in the background would otherwise look like a permanently attached hardware keyboard, and the
@@ -1390,6 +1399,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }
         if (paused && rotationHeld) {
             rotationHeld = false;
+            Device.setFixedToUserRotation(fixedToUserRotationBefore);
             if (rotationHeldWasAuto) {
                 Device.restoreAutoRotation(0);
                 if (cleanUp != null) {

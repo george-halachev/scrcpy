@@ -270,6 +270,7 @@ public final class CleanUp {
 
         if (restoreAutoRotation) {
             Ln.i("Restoring auto-rotation");
+            com.genymobile.scrcpy.device.Device.setFixedToUserRotation("default");
             ServiceManager.getWindowManager().thawRotation(0);
         }
 
