@@ -51,6 +51,7 @@ enum {
     B_AUDIO,
     B_SCREEN_OFF,
     B_LOCK,
+    B_ROTATE,
     B_MIN,
     B_MAX,
     B_CLOSE,
@@ -68,6 +69,7 @@ enum {
     G_SCREEN_OFF_OFF,
     G_LOCK_ON,
     G_LOCK_OFF,
+    G_ROTATE,
     G_COUNT,
 };
 
@@ -83,6 +85,7 @@ static const wchar_t GLYPH_CHARS[G_COUNT] = {
     0xE7F4, // monitor
     0xE72E, // Lock
     0xE785, // Unlock
+    0xE7AD, // Rotate
 };
 
 struct sc_glyph {
@@ -222,6 +225,8 @@ get_tooltip_text(int b) {
             return L"Phone screen off while shown";
         case B_LOCK:
             return L"Lock phone when hidden";
+        case B_ROTATE:
+            return L"Rotate and lock orientation (Alt+R)";
         case B_MIN:
             return tb.minimize_hides ? L"Hide" : L"Minimize";
         case B_CLOSE:
@@ -1065,9 +1070,9 @@ sc_titlebar_render(SDL_Renderer *renderer) {
         if (b < B_MIN) {
             bool on = tb.toggles[b];
             static const int on_glyphs[] = {G_AUDIO_ON, G_SCREEN_OFF_ON,
-                                            G_LOCK_ON};
+                                            G_LOCK_ON, G_ROTATE};
             static const int off_glyphs[] = {G_AUDIO_OFF, G_SCREEN_OFF_OFF,
-                                             G_LOCK_OFF};
+                                             G_LOCK_OFF, G_ROTATE};
             glyph = on ? on_glyphs[b] : off_glyphs[b];
             rgb = on ? COLOR_TOGGLE_ON
                      : hover ? COLOR_TOGGLE_OFF_HOVER : COLOR_TOGGLE_OFF;

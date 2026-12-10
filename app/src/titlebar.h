@@ -19,6 +19,7 @@ enum sc_titlebar_toggle {
     SC_TITLEBAR_TOGGLE_AUDIO,
     SC_TITLEBAR_TOGGLE_SCREEN_OFF,
     SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE,
+    SC_TITLEBAR_TOGGLE_ROTATE, // the orientation is rotated and held
     SC_TITLEBAR_TOGGLE_COUNT,
 };
 

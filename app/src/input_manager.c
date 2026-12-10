@@ -640,6 +640,7 @@ sc_input_manager_process_key(struct sc_input_manager *im,
                 case SDLK_R:
                     if (!repeat && !shift && down && !paused) {
                         rotate_device(im);
+                        sc_screen_on_rotate(im->screen);
                     }
                     return;
                 case SDLK_K:

@@ -218,6 +218,14 @@ public final class Device {
     }
 
     /**
+     * Restore a rotation lock (auto-rotation was disabled before rotateDeviceAndHold()).
+     */
+    public static void restoreLockedRotation(int displayId, int rotation) {
+        Ln.i("Restoring the locked rotation: " + rotation);
+        ServiceManager.getWindowManager().freezeRotation(displayId, rotation);
+    }
+
+    /**
      * Disable auto-rotation (if enabled), set the screen rotation and re-enable auto-rotation (if it was enabled).
      */
     public static void rotateDevice(int displayId) {
@@ -240,7 +248,7 @@ public final class Device {
         }
     }
 
-    private static int getCurrentRotation(int displayId) {
+    public static int getCurrentRotation(int displayId) {
         assert displayId != DISPLAY_ID_NONE;
 
         if (displayId == 0) {

@@ -712,6 +712,7 @@ sc_screen_init(struct sc_screen *screen,
     }
 #endif
     screen->custom_titlebar = false;
+    screen->rotation_held = false;
     screen->screen_off_while_shown = params->screen_off_while_shown;
     screen->lock_on_hide = params->lock_on_hide;
     screen->toggles_file = NULL;
@@ -1663,6 +1664,13 @@ sc_screen_update_toggles(struct sc_screen *screen) {
                            screen->screen_off_while_shown);
     sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE,
                            screen->lock_on_hide);
+    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_ROTATE, screen->rotation_held);
+}
+
+void
+sc_screen_on_rotate(struct sc_screen *screen) {
+    screen->rotation_held = true;
+    sc_screen_update_toggles(screen);
 }
 
 // Toggles file: "audio=0|1", "screen_off=0|1", "lock_on_hide=0|1" lines
@@ -1719,6 +1727,16 @@ sc_screen_titlebar_action(struct sc_screen *screen, int action) {
                                          ? "Phone screen: dark"
                                          : "Phone screen: on");
             break;
+        case SC_TITLEBAR_TOGGLE_ROTATE:
+            if (screen->controller && !screen->camera && !screen->video_paused) {
+                struct sc_control_msg msg;
+                msg.type = SC_CONTROL_MSG_TYPE_ROTATE_DEVICE;
+                if (!sc_controller_push_msg(screen->controller, &msg)) {
+                    LOGW("Could not request device rotation");
+                }
+                sc_screen_on_rotate(screen);
+            }
+            return;
         case SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE:
             screen->lock_on_hide = !screen->lock_on_hide;
             sc_screen_show_toast(screen, screen->lock_on_hide
@@ -1741,6 +1759,12 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
     }
 
     screen->video_paused = paused;
+
+    if (paused && screen->rotation_held) {
+        // The device restores its previous orientation when the video is paused
+        screen->rotation_held = false;
+        sc_screen_update_toggles(screen);
+    }
 
     if (!paused) {
         // Before resuming: the server attaches the device keyboard (UHID) only

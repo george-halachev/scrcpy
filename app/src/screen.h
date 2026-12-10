@@ -138,6 +138,9 @@ struct sc_screen {
     bool custom_titlebar;
     bool screen_off_while_shown;
     bool lock_on_hide;
+    // The device orientation was rotated (MOD+r or the title bar) and is held
+    // until the window is hidden
+    bool rotation_held;
     char *toggles_file; // owned
     bool disconnect_started;
     struct sc_disconnect disconnect;
@@ -208,6 +211,10 @@ struct sc_screen_params {
 // initialize screen, create window, renderer and texture (window is hidden)
 bool
 sc_screen_init(struct sc_screen *screen, const struct sc_screen_params *params);
+
+// The device was asked to rotate (and hold the orientation until hidden)
+void
+sc_screen_on_rotate(struct sc_screen *screen);
 
 // request to interrupt any inner thread
 // must be called before sc_screen_join()

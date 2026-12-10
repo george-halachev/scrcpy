@@ -444,10 +444,15 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                     if (actionDisplayId == 0) {
                         // Hold the new orientation (otherwise auto-rotation immediately rotates it back to the physical
                         // orientation) until the video is paused (window hidden) or the session ends
+                        // Until the video is paused, then restore the previous state: auto-rotation, or the rotation
+                        // that was locked
+                        int rotationBefore = Device.getCurrentRotation(0);
                         boolean wasAuto = Device.rotateDeviceAndHold(0);
-                        if (wasAuto && !autoRotationHeld) {
-                            autoRotationHeld = true;
-                            if (cleanUp != null) {
+                        if (!rotationHeld) {
+                            rotationHeld = true;
+                            rotationHeldWasAuto = wasAuto;
+                            rotationBeforeHeld = rotationBefore;
+                            if (wasAuto && cleanUp != null) {
                                 cleanUp.setRestoreAutoRotation(true);
                             }
                         }
@@ -1222,8 +1227,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         }, "unlock").start();
     }
 
-    // Auto-rotation disabled by MOD+r, to restore when the video is paused or on clean up
-    private boolean autoRotationHeld;
+    // Orientation rotated and held by MOD+r (or the title bar), to restore when the video is paused (or on clean up,
+    // for auto-rotation): auto-rotation if it was enabled, otherwise the rotation that was locked
+    private boolean rotationHeld;
+    private boolean rotationHeldWasAuto;
+    private int rotationBeforeHeld;
 
     // UHID devices (the keyboard of --keyboard=uhid) exist only while the video is not paused: a session kept
     // hidden in the background would otherwise look like a permanently attached hardware keyboard, and the
@@ -1380,11 +1388,15 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         } else {
             Ln.d("UHID devices attached and screen turned off after the unlock");
         }
-        if (paused && autoRotationHeld) {
-            autoRotationHeld = false;
-            Device.restoreAutoRotation(0);
-            if (cleanUp != null) {
-                cleanUp.setRestoreAutoRotation(false);
+        if (paused && rotationHeld) {
+            rotationHeld = false;
+            if (rotationHeldWasAuto) {
+                Device.restoreAutoRotation(0);
+                if (cleanUp != null) {
+                    cleanUp.setRestoreAutoRotation(false);
+                }
+            } else {
+                Device.restoreLockedRotation(0, rotationBeforeHeld);
             }
         }
         if (surfaceCapture != null) {
