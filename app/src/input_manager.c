@@ -45,6 +45,7 @@ sc_input_manager_init(struct sc_input_manager *im,
 
     im->last_keycode = SDLK_UNKNOWN;
     im->last_mod = 0;
+    im->mod_chord = false;
     im->key_repeat = 0;
 
     im->next_sequence = 1; // 0 is reserved for SC_SEQUENCE_INVALID
@@ -730,6 +731,28 @@ sc_input_manager_process_key(struct sc_input_manager *im,
             // Increment only when the request succeeded
             ++im->next_sequence;
         }
+    }
+
+    // Do not forward modifier keys pressed and released alone (the key events
+    // carry the modifiers state, so a chord still works): some apps react to a
+    // lone Ctrl (YouTube shows its keyboard shortcuts), and the computer
+    // hotkeys that show or hide the window (Ctrl+Alt+Shift+Space) would press
+    // and release modifiers on the device.
+    const uint16_t any_mod = SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT
+                           | SDL_KMOD_GUI;
+    bool is_mod_key = event->scancode >= SDL_SCANCODE_LCTRL
+                   && event->scancode <= SDL_SCANCODE_RGUI;
+    if (is_mod_key) {
+        bool forward = im->mod_chord;
+        if (!(mod & any_mod)) {
+            // All modifiers released: the chord ends
+            im->mod_chord = false;
+        }
+        if (!forward) {
+            return;
+        }
+    } else if (down && (mod & any_mod)) {
+        im->mod_chord = true;
     }
 
     enum sc_keycode keycode = sc_keycode_from_sdl(sdl_keycode);

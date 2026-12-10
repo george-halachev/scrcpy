@@ -32,6 +32,12 @@ struct sc_input_manager {
 
     uint16_t sdl_shortcut_mods;
 
+    // A non-modifier key was forwarded while modifiers were held: the
+    // modifier key events of this chord are forwarded too (until all the
+    // modifiers are released). Modifiers pressed and released alone are not
+    // forwarded.
+    bool mod_chord;
+
     bool vfinger_down;
     bool vfinger_invert_x;
     bool vfinger_invert_y;
