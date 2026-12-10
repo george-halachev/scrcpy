@@ -1746,6 +1746,17 @@ sc_screen_save_toggles(struct sc_screen *screen) {
 
 static void
 sc_screen_titlebar_action(struct sc_screen *screen, int action) {
+    if (action >= SC_TITLEBAR_ACTION_VOLUME) {
+        if (screen->controller) {
+            struct sc_control_msg msg;
+            msg.type = SC_CONTROL_MSG_TYPE_SET_VOLUME;
+            msg.set_volume.volume = action - SC_TITLEBAR_ACTION_VOLUME;
+            if (!sc_controller_push_msg(screen->controller, &msg)) {
+                LOGW("Could not request 'set volume'");
+            }
+        }
+        return;
+    }
     switch (action) {
         case SC_TITLEBAR_TOGGLE_AUDIO:
             sc_screen_toggle_audio(screen);
@@ -1905,6 +1916,12 @@ sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {
             return;
         case SC_EVENT_TITLEBAR_ACTION:
             sc_screen_titlebar_action(screen, event->user.code);
+            return;
+        case SC_EVENT_DEVICE_VOLUME:
+            if (screen->custom_titlebar) {
+                uintptr_t packed = (uintptr_t) event->user.data1;
+                sc_titlebar_set_volume(packed & 0xFF, (packed >> 8) & 0xFF);
+            }
             return;
         case SDL_EVENT_WINDOW_HIDDEN:
         case SDL_EVENT_WINDOW_MINIMIZED:

@@ -58,6 +58,7 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_SET_SHOW_OPTIONS,
     SC_CONTROL_MSG_TYPE_HEARTBEAT,
     SC_CONTROL_MSG_TYPE_SET_ORIENTATION_LOCK,
+    SC_CONTROL_MSG_TYPE_SET_VOLUME,
 };
 
 enum sc_device_orientation_lock {
@@ -159,6 +160,9 @@ struct sc_control_msg {
         struct {
             uint8_t lock; // enum sc_device_orientation_lock
         } set_orientation_lock;
+        struct {
+            uint8_t volume; // media volume index
+        } set_volume;
         struct {
             uint16_t width;
             uint16_t height;

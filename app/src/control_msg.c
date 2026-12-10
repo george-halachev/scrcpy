@@ -200,6 +200,9 @@ sc_control_msg_serialize(const struct sc_control_msg *msg, uint8_t *buf) {
         case SC_CONTROL_MSG_TYPE_SET_ORIENTATION_LOCK:
             buf[1] = msg->set_orientation_lock.lock;
             return 2;
+        case SC_CONTROL_MSG_TYPE_SET_VOLUME:
+            buf[1] = msg->set_volume.volume;
+            return 2;
         case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED: {
             size_t len = write_string(&buf[1],
                                       msg->set_clipboard_when_unlocked.text,
@@ -383,6 +386,9 @@ sc_control_msg_log(const struct sc_control_msg *msg) {
         case SC_CONTROL_MSG_TYPE_SET_ORIENTATION_LOCK:
             LOG_CMSG("set orientation lock %" PRIu8,
                      msg->set_orientation_lock.lock);
+            break;
+        case SC_CONTROL_MSG_TYPE_SET_VOLUME:
+            LOG_CMSG("set volume %" PRIu8, msg->set_volume.volume);
             break;
         case SC_CONTROL_MSG_TYPE_SET_CLIPBOARD_WHEN_UNLOCKED:
             LOG_CMSG("clipboard when unlocked (%" PRIu64_ " bytes)",

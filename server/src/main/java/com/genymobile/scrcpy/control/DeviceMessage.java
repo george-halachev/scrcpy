@@ -5,6 +5,7 @@ public final class DeviceMessage {
     public static final int TYPE_CLIPBOARD = 0;
     public static final int TYPE_ACK_CLIPBOARD = 1;
     public static final int TYPE_UHID_OUTPUT = 2;
+    public static final int TYPE_VOLUME = 3;
 
     private int type;
     private String text;
@@ -34,6 +35,14 @@ public final class DeviceMessage {
         event.type = TYPE_UHID_OUTPUT;
         event.id = id;
         event.data = data;
+        return event;
+    }
+
+    public static DeviceMessage createVolume(int volume, int max) {
+        DeviceMessage event = new DeviceMessage();
+        event.type = TYPE_VOLUME;
+        event.id = volume;
+        event.sequence = max;
         return event;
     }
 

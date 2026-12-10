@@ -154,6 +154,12 @@ process_msg(struct sc_receiver *receiver, struct sc_device_msg *msg) {
             }
 
             break;
+        case DEVICE_MSG_TYPE_VOLUME: {
+            // Media volume changed on the device (title bar slider)
+            uintptr_t packed = msg->volume.volume | (msg->volume.max << 8);
+            sc_push_event_with_data(SC_EVENT_DEVICE_VOLUME, (void *) packed);
+            break;
+        }
     }
 }
 

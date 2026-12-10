@@ -71,6 +71,13 @@ sc_device_msg_deserialize(const uint8_t *buf, size_t len,
 
             return 5 + size;
         }
+        case DEVICE_MSG_TYPE_VOLUME:
+            if (len < 3) {
+                return 0; // not available
+            }
+            msg->volume.volume = buf[1];
+            msg->volume.max = buf[2];
+            return 3;
         default:
             LOGW("Unknown device message type: %d", (int) msg->type);
             return -1; // error, we cannot recover

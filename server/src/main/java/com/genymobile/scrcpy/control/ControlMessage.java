@@ -38,6 +38,7 @@ public final class ControlMessage {
     public static final int TYPE_SET_SHOW_OPTIONS = 28;
     public static final int TYPE_HEARTBEAT = 29;
     public static final int TYPE_SET_ORIENTATION_LOCK = 30;
+    public static final int TYPE_SET_VOLUME = 31;
 
     public static final int ORIENTATION_LOCK_NONE = 0;
     public static final int ORIENTATION_LOCK_PORTRAIT = 1;
@@ -185,6 +186,13 @@ public final class ControlMessage {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_START_APP;
         msg.text = name;
+        return msg;
+    }
+
+    public static ControlMessage createSetVolume(int volume) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_SET_VOLUME;
+        msg.id = volume;
         return msg;
     }
 

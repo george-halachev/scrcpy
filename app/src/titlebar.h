@@ -56,6 +56,14 @@ sc_titlebar_get_position_offset(void);
 void
 sc_titlebar_set_toggle(enum sc_titlebar_toggle toggle, bool on);
 
+// Volume slider: SC_EVENT_TITLEBAR_ACTION with code SC_TITLEBAR_ACTION_VOLUME
+// + the volume selected by the user
+#define SC_TITLEBAR_ACTION_VOLUME 1000
+
+// The device media volume (shown once max > 0)
+void
+sc_titlebar_set_volume(int volume, int max);
+
 // Draw the bar (from the render function, on the main thread)
 void
 sc_titlebar_render(SDL_Renderer *renderer);

@@ -39,6 +39,10 @@ public class DeviceMessageWriter {
                 dos.writeShort(data.length);
                 dos.write(data);
                 break;
+            case DeviceMessage.TYPE_VOLUME:
+                dos.writeByte(msg.getId());
+                dos.writeByte((int) msg.getSequence());
+                break;
             default:
                 throw new ControlProtocolException("Unknown event type: " + type);
         }

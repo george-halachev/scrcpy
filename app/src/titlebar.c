@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <string.h>
+#include <wchar.h>
 #include <windows.h>
 #include <windowsx.h>
 #include <commctrl.h>
@@ -38,6 +39,8 @@
 #define COLOR_TOGGLE_ON 0x60CDFF
 #define COLOR_TOGGLE_OFF 0x8C8C8C
 #define COLOR_TOGGLE_OFF_HOVER 0xC8C8C8
+#define COLOR_SLIDER_RAIL 0x8A8A8A
+#define COLOR_SLIDER_THUMB 0x454545
 #define COLOR_SEGMENTS 0x2B2B2B
 #define COLOR_SEGMENT_HOVER 0x363636
 #define COLOR_SEGMENT_ON 0x3A3A3A
@@ -61,6 +64,9 @@ enum {
     B_CLOSE,
     B_COUNT,
 };
+
+// The volume slider, outside of tb.buttons
+#define B_VOLUME 100
 
 enum {
     G_MIN,
@@ -131,6 +137,13 @@ static struct {
     UINT glyph_dpi; // 0: to (re)create
     struct sc_glyph glyphs[G_COUNT];
     struct sc_glyph title;
+    struct sc_glyph disc; // white anti-aliased disc, scaled when drawn
+
+    // Volume slider (hidden until the device reports its volume)
+    RECT slider;
+    int volume;
+    int volume_max;
+    wchar_t volume_tip[48];
 
     HWND tooltip;
 } tb;
@@ -249,8 +262,13 @@ init_tool(TTTOOLINFOW *ti, int b) {
     ti->cbSize = sizeof(*ti);
     ti->hwnd = tb.hwnd;
     ti->uId = (UINT_PTR) b;
-    ti->rect = tb.buttons[b];
-    ti->lpszText = (LPWSTR) get_tooltip_text(b);
+    if (b == B_VOLUME) {
+        ti->rect = tb.slider;
+        ti->lpszText = tb.volume_tip;
+    } else {
+        ti->rect = tb.buttons[b];
+        ti->lpszText = (LPWSTR) get_tooltip_text(b);
+    }
 }
 
 static void
@@ -272,6 +290,9 @@ create_tooltip(void) {
             SendMessageW(tb.tooltip, TTM_ADDTOOLW, 0, (LPARAM) &ti);
         }
     }
+    TTTOOLINFOW ti;
+    init_tool(&ti, B_VOLUME);
+    SendMessageW(tb.tooltip, TTM_ADDTOOLW, 0, (LPARAM) &ti);
 }
 
 static void
@@ -290,6 +311,14 @@ update_tooltips(bool rects, bool texts) {
                 SendMessageW(tb.tooltip, TTM_UPDATETIPTEXTW, 0, (LPARAM) &ti);
             }
         }
+    }
+    TTTOOLINFOW ti;
+    init_tool(&ti, B_VOLUME);
+    if (rects) {
+        SendMessageW(tb.tooltip, TTM_NEWTOOLRECTW, 0, (LPARAM) &ti);
+    }
+    if (texts) {
+        SendMessageW(tb.tooltip, TTM_UPDATETIPTEXTW, 0, (LPARAM) &ti);
     }
 }
 
@@ -332,6 +361,12 @@ layout(void) {
         SetRect(&tb.buttons[b], right - bw, 0, right, h);
         right -= bw;
     }
+    if (tb.volume_max > 0) {
+        int sr = tb.buttons[0].left - scaled(6, dpi);
+        SetRect(&tb.slider, sr - scaled(120, dpi), 0, sr, h);
+    } else {
+        SetRectEmpty(&tb.slider);
+    }
     update_tooltips(true, false);
 }
 
@@ -340,6 +375,9 @@ hit_button(POINT pt) {
     layout();
     if (pt.y < 0 || pt.y >= tb.layout_h) {
         return B_NONE;
+    }
+    if (!IsRectEmpty(&tb.slider) && PtInRect(&tb.slider, pt)) {
+        return B_VOLUME;
     }
     for (int b = 0; b < B_COUNT; ++b) {
         if (PtInRect(&tb.buttons[b], pt)) {
@@ -378,6 +416,53 @@ track_leave(bool nonclient) {
         .hwndTrack = tb.hwnd,
     };
     TrackMouseEvent(&tme);
+}
+
+static void
+get_slider_track(int *x0, int *x1, int *cy) {
+    int r = scaled(10, tb.layout_dpi); // thumb radius
+    *x0 = tb.slider.left + r;
+    *x1 = tb.slider.right - r;
+    *cy = (tb.slider.top + tb.slider.bottom) / 2;
+}
+
+static void
+update_volume_tip(void) {
+    swprintf(tb.volume_tip, sizeof(tb.volume_tip) / sizeof(wchar_t),
+             L"Phone volume: %d/%d", tb.volume, tb.volume_max);
+}
+
+// Selected by the user: notify (the device volume is set)
+static void
+set_volume_from_user(int volume) {
+    if (volume < 0) {
+        volume = 0;
+    } else if (volume > tb.volume_max) {
+        volume = tb.volume_max;
+    }
+    if (volume == tb.volume) {
+        return;
+    }
+    tb.volume = volume;
+    update_volume_tip();
+    update_tooltips(false, true);
+    SDL_Event event;
+    memset(&event, 0, sizeof(event));
+    event.type = SC_EVENT_TITLEBAR_ACTION;
+    event.user.code = SC_TITLEBAR_ACTION_VOLUME + volume;
+    SDL_PushEvent(&event);
+    post_redraw();
+}
+
+static void
+set_volume_from_x(int x) {
+    int x0, x1, cy;
+    get_slider_track(&x0, &x1, &cy);
+    if (x1 <= x0) {
+        return;
+    }
+    float ratio = (float) (x - x0) / (x1 - x0);
+    set_volume_from_user((int) (ratio * tb.volume_max + 0.5f));
 }
 
 static void
@@ -476,6 +561,10 @@ titlebar_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 break;
             }
             relay_to_tooltip(hwnd, msg, wp, lp);
+            if (tb.pressed == B_VOLUME) {
+                set_volume_from_x(GET_X_LPARAM(lp));
+                return 0;
+            }
             if (tb.pressed != B_NONE || is_in_bar(lp)) {
                 POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
                 set_hover(hit_button(pt));
@@ -495,6 +584,9 @@ titlebar_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (b != B_NONE && b != B_MAX) {
                     set_pressed(b);
                     SetCapture(hwnd);
+                    if (b == B_VOLUME) {
+                        set_volume_from_x(pt.x);
+                    }
                 }
                 return 0;
             }
@@ -519,7 +611,7 @@ titlebar_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 int pressed = tb.pressed;
                 set_pressed(B_NONE);
                 ReleaseCapture();
-                if (b == pressed) {
+                if (b == pressed && b != B_VOLUME) {
                     do_action(b);
                 }
                 return 0;
@@ -534,6 +626,22 @@ titlebar_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (is_in_bar(lp)) {
                 return msg == WM_XBUTTONUP;
+            }
+            break;
+        case WM_MOUSEWHEEL:
+            if (is_custom() && !IsRectEmpty(&tb.slider)) {
+                POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+                ScreenToClient(hwnd, &pt);
+                if (PtInRect(&tb.slider, pt)) {
+                    // Several notches may come in one message
+                    int delta = GET_WHEEL_DELTA_WPARAM(wp);
+                    int steps = delta / WHEEL_DELTA;
+                    if (!steps) {
+                        steps = delta > 0 ? 1 : -1;
+                    }
+                    set_volume_from_user(tb.volume + steps);
+                    return 0;
+                }
             }
             break;
         case WM_MOUSELEAVE:
@@ -753,6 +861,7 @@ free_glyphs(void) {
         free_glyph(&tb.glyphs[i]);
     }
     free_glyph(&tb.title);
+    free_glyph(&tb.disc);
 }
 
 void
@@ -796,6 +905,25 @@ sc_titlebar_get_extra_height(void) {
 void
 sc_titlebar_set_aspect_ratio(float ratio) {
     tb.aspect_ratio = ratio;
+}
+
+void
+sc_titlebar_set_volume(int volume, int max) {
+    if (!tb.installed || max <= 0) {
+        return;
+    }
+    if (max != tb.volume_max) {
+        tb.volume_max = max;
+        tb.layout_w = -1; // show the slider
+    }
+    if (tb.pressed != B_VOLUME) {
+        // Not while dragging (the device reports the values being set)
+        tb.volume = volume;
+    }
+    update_volume_tip();
+    layout();
+    update_tooltips(false, true);
+    post_redraw();
 }
 
 void
@@ -966,6 +1094,31 @@ ensure_glyphs(SDL_Renderer *renderer) {
     free_glyphs();
     tb.glyph_dpi = dpi;
 
+    // A disc, drawn scaled down (linear filtering) for the slider
+    {
+        enum { D = 64 };
+        static uint32_t px[D * D];
+        for (int y = 0; y < D; ++y) {
+            for (int x = 0; x < D; ++x) {
+                float dx = x + 0.5f - D / 2.f;
+                float dy = y + 0.5f - D / 2.f;
+                float a = D / 2.f - SDL_sqrtf(dx * dx + dy * dy) + 0.5f;
+                a = a < 0 ? 0 : a > 1 ? 1 : a;
+                px[y * D + x] = ((uint32_t) (a * 255) << 24) | 0xFFFFFF;
+            }
+        }
+        SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
+                                           SDL_TEXTUREACCESS_STATIC, D, D);
+        if (t) {
+            SDL_UpdateTexture(t, NULL, px, D * 4);
+            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+            tb.disc.tex = t;
+            tb.disc.w = D;
+            tb.disc.h = D;
+        }
+    }
+
     HFONT caption_font = create_font(L"Segoe Fluent Icons",
                                      L"Segoe MDL2 Assets", scaled(10, dpi));
     HFONT toggle_font = create_font(L"Segoe Fluent Icons",
@@ -1070,6 +1223,47 @@ draw_orientation_segments(SDL_Renderer *renderer, UINT dpi) {
     }
 }
 
+static void
+draw_disc(SDL_Renderer *renderer, float cx, float cy, float d, uint32_t rgb) {
+    if (!tb.disc.tex) {
+        return;
+    }
+    SDL_SetTextureColorMod(tb.disc.tex, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF,
+                           rgb & 0xFF);
+    SDL_FRect dst = {cx - d / 2, cy - d / 2, d, d};
+    SDL_RenderTexture(renderer, tb.disc.tex, NULL, &dst);
+}
+
+// Windows 11 style: a thin rail, the part up to the value in the accent
+// color, and a thumb (a dark disc with an accent dot, bigger on hover)
+static void
+draw_slider(SDL_Renderer *renderer, UINT dpi) {
+    if (IsRectEmpty(&tb.slider) || tb.volume_max <= 0) {
+        return;
+    }
+    int x0, x1, cy;
+    get_slider_track(&x0, &x1, &cy);
+    float th = scaled(4, dpi);
+    float xv = x0 + (float) (x1 - x0) * tb.volume / tb.volume_max;
+
+    // Rail, with round ends
+    set_color(renderer, COLOR_SLIDER_RAIL);
+    SDL_FRect rail = {x0, cy - th / 2, x1 - x0, th};
+    SDL_RenderFillRect(renderer, &rail);
+    draw_disc(renderer, x1, cy, th, COLOR_SLIDER_RAIL);
+    // Value
+    set_color(renderer, COLOR_TOGGLE_ON);
+    SDL_FRect value = {x0, cy - th / 2, xv - x0, th};
+    SDL_RenderFillRect(renderer, &value);
+    draw_disc(renderer, x0, cy, th, COLOR_TOGGLE_ON);
+
+    bool pressed = tb.pressed == B_VOLUME;
+    bool hover = tb.hover == B_VOLUME;
+    draw_disc(renderer, xv, cy, scaled(20, dpi), COLOR_SLIDER_THUMB);
+    int dot = pressed ? 10 : hover ? 14 : 12;
+    draw_disc(renderer, xv, cy, scaled(dot, dpi), COLOR_TOGGLE_ON);
+}
+
 void
 sc_titlebar_render(SDL_Renderer *renderer) {
     int h = get_bar_px();
@@ -1085,7 +1279,9 @@ sc_titlebar_render(SDL_Renderer *renderer) {
 
     if (tb.title.tex) {
         int x = scaled(12, dpi);
-        int avail = tb.buttons[0].left - x - scaled(8, dpi);
+        int right = IsRectEmpty(&tb.slider) ? tb.buttons[0].left
+                                            : tb.slider.left;
+        int avail = right - x - scaled(8, dpi);
         if (avail > 0) {
             int w = tb.title.w < avail ? tb.title.w : avail;
             uint32_t rgb = tb.active ? COLOR_TEXT : COLOR_TEXT_INACTIVE;
@@ -1099,6 +1295,7 @@ sc_titlebar_render(SDL_Renderer *renderer) {
 
     bool zoomed = IsZoomed(tb.hwnd);
     draw_orientation_segments(renderer, dpi);
+    draw_slider(renderer, dpi);
     for (int b = 0; b < B_COUNT; ++b) {
         if (b == B_PORTRAIT || b == B_LANDSCAPE) {
             continue; // drawn above
@@ -1172,6 +1369,12 @@ sc_titlebar_render(SDL_Renderer *renderer) {
 
 void
 sc_titlebar_center_window(void) {
+}
+
+void
+sc_titlebar_set_volume(int volume, int max) {
+    (void) volume;
+    (void) max;
 }
 
 int

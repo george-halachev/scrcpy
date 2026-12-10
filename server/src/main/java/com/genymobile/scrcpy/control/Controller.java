@@ -290,6 +290,9 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     @Override
     public void start(TerminationListener listener) {
         terminationListener = listener;
+        if (!camera) {
+            startVolumeWatcher();
+        }
         if (keepActive) {
             startKeepActiveThread();
         }
@@ -365,6 +368,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 return true;
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 setVideoPaused(msg.getOn());
+                return true;
+            case ControlMessage.TYPE_SET_VOLUME:
+                if (!camera) {
+                    setMediaVolume(msg.getId());
+                }
                 return true;
             case ControlMessage.TYPE_SET_ORIENTATION_LOCK:
                 if (!camera && displayId == 0) {
@@ -1161,6 +1169,51 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         } else {
             Device.restoreLockedRotation(0, rotationBeforeHeld);
         }
+    }
+
+    // Media volume, for the client title bar slider: reported when it changes (polled while the video is not paused)
+    private volatile int lastReportedVolume = -1;
+
+    private static android.media.AudioManager getAudioManager() {
+        return (android.media.AudioManager) com.genymobile.scrcpy.FakeContext.get()
+                .getSystemService(android.content.Context.AUDIO_SERVICE);
+    }
+
+    private void setMediaVolume(int volume) {
+        try {
+            getAudioManager().setStreamVolume(android.media.AudioManager.STREAM_MUSIC, volume, 0);
+            lastReportedVolume = volume; // the client already shows it
+        } catch (RuntimeException e) {
+            Ln.w("Could not set the media volume: " + e.getMessage());
+        }
+    }
+
+    private void startVolumeWatcher() {
+        Thread thread = new Thread(() -> {
+            int lastMax = -1;
+            while (!Thread.currentThread().isInterrupted()) {
+                SystemClock.sleep(300);
+                if (videoPaused) {
+                    lastReportedVolume = -1; // report again when shown
+                    continue;
+                }
+                try {
+                    android.media.AudioManager am = getAudioManager();
+                    int volume = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+                    int max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                    if (volume != lastReportedVolume || max != lastMax) {
+                        lastReportedVolume = volume;
+                        lastMax = max;
+                        sender.send(DeviceMessage.createVolume(volume, max));
+                    }
+                } catch (RuntimeException e) {
+                    Ln.w("Could not get the media volume: " + e.getMessage());
+                    return;
+                }
+            }
+        }, "volume-watcher");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     private void resetVideo() {
