@@ -366,6 +366,11 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
             case ControlMessage.TYPE_SET_VIDEO_PAUSED:
                 setVideoPaused(msg.getOn());
                 return true;
+            case ControlMessage.TYPE_SET_ORIENTATION_LOCK:
+                if (!camera && displayId == 0) {
+                    setOrientationLock(msg.getId());
+                }
+                return true;
             case ControlMessage.TYPE_SET_SHOW_OPTIONS:
                 if (!camera) {
                     setShowOptions(msg.getId());
@@ -1120,6 +1125,44 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         heartbeatWatchdog.start();
     }
 
+    /**
+     * Lock the main display orientation (portrait or landscape) until the video is paused, or restore the device
+     * setting (ORIENTATION_LOCK_NONE). Apps that request an orientation (a portrait-only launcher) still apply it.
+     */
+    private void setOrientationLock(int lock) {
+        if (lock == ControlMessage.ORIENTATION_LOCK_NONE) {
+            restoreHeldRotation();
+            return;
+        }
+        WindowManager wm = ServiceManager.getWindowManager();
+        if (!rotationHeld) {
+            rotationHeld = true;
+            rotationHeldWasAuto = !wm.isRotationFrozen(0);
+            rotationBeforeHeld = Device.getCurrentRotation(0);
+            if (rotationHeldWasAuto && cleanUp != null) {
+                cleanUp.setRestoreAutoRotation(true);
+            }
+        }
+        int rotation = lock == ControlMessage.ORIENTATION_LOCK_PORTRAIT ? 0 : 1;
+        Ln.i("Orientation locked: " + (rotation == 0 ? "portrait" : "landscape"));
+        wm.freezeRotation(0, rotation);
+    }
+
+    private void restoreHeldRotation() {
+        if (!rotationHeld) {
+            return;
+        }
+        rotationHeld = false;
+        if (rotationHeldWasAuto) {
+            Device.restoreAutoRotation(0);
+            if (cleanUp != null) {
+                cleanUp.setRestoreAutoRotation(false);
+            }
+        } else {
+            Device.restoreLockedRotation(0, rotationBeforeHeld);
+        }
+    }
+
     private void resetVideo() {
         if (surfaceCapture != null) {
             Ln.i("Video capture reset");
@@ -1388,16 +1431,8 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
         } else {
             Ln.d("UHID devices attached and screen turned off after the unlock");
         }
-        if (paused && rotationHeld) {
-            rotationHeld = false;
-            if (rotationHeldWasAuto) {
-                Device.restoreAutoRotation(0);
-                if (cleanUp != null) {
-                    cleanUp.setRestoreAutoRotation(false);
-                }
-            } else {
-                Device.restoreLockedRotation(0, rotationBeforeHeld);
-            }
+        if (paused) {
+            restoreHeldRotation();
         }
         if (surfaceCapture != null) {
             surfaceCapture.getCaptureControl().setPaused(paused);

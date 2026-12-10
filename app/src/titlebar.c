@@ -38,6 +38,9 @@
 #define COLOR_TOGGLE_ON 0x60CDFF
 #define COLOR_TOGGLE_OFF 0x8C8C8C
 #define COLOR_TOGGLE_OFF_HOVER 0xC8C8C8
+#define COLOR_SEGMENTS 0x2B2B2B
+#define COLOR_SEGMENT_HOVER 0x363636
+#define COLOR_SEGMENT_ON 0x3A3A3A
 
 typedef UINT (WINAPI *GetDpiForWindow_fn)(HWND);
 typedef BOOL (WINAPI *AdjustWindowRectExForDpi_fn)(LPRECT, DWORD, BOOL, DWORD,
@@ -51,7 +54,8 @@ enum {
     B_AUDIO,
     B_SCREEN_OFF,
     B_LOCK,
-    B_ROTATE,
+    B_PORTRAIT,
+    B_LANDSCAPE,
     B_MIN,
     B_MAX,
     B_CLOSE,
@@ -69,7 +73,7 @@ enum {
     G_SCREEN_OFF_OFF,
     G_LOCK_ON,
     G_LOCK_OFF,
-    G_ROTATE,
+    G_PHONE,
     G_COUNT,
 };
 
@@ -85,7 +89,7 @@ static const wchar_t GLYPH_CHARS[G_COUNT] = {
     0xE7F4, // monitor
     0xE72E, // Lock
     0xE785, // Unlock
-    0xE7AD, // Rotate
+    0xE8EA, // CellPhone (drawn rotated for landscape)
 };
 
 struct sc_glyph {
@@ -225,8 +229,10 @@ get_tooltip_text(int b) {
             return L"Phone screen off while shown";
         case B_LOCK:
             return L"Lock phone when hidden";
-        case B_ROTATE:
-            return L"Rotate and lock orientation (Alt+R)";
+        case B_PORTRAIT:
+            return L"Lock portrait";
+        case B_LANDSCAPE:
+            return L"Lock landscape";
         case B_MIN:
             return tb.minimize_hides ? L"Hide" : L"Minimize";
         case B_CLOSE:
@@ -1008,8 +1014,8 @@ fill_rect(SDL_Renderer *renderer, const RECT *r, uint32_t rgb) {
 }
 
 static void
-draw_glyph(SDL_Renderer *renderer, const struct sc_glyph *g, const RECT *r,
-           uint32_t rgb) {
+draw_glyph_rotated(SDL_Renderer *renderer, const struct sc_glyph *g,
+                   const RECT *r, uint32_t rgb, double angle) {
     if (!g->tex) {
         return;
     }
@@ -1021,7 +1027,47 @@ draw_glyph(SDL_Renderer *renderer, const struct sc_glyph *g, const RECT *r,
         .w = g->w,
         .h = g->h,
     };
-    SDL_RenderTexture(renderer, g->tex, NULL, &dst);
+    if (angle) {
+        // Around the center of dst
+        SDL_RenderTextureRotated(renderer, g->tex, NULL, &dst, angle, NULL,
+                                 SDL_FLIP_NONE);
+    } else {
+        SDL_RenderTexture(renderer, g->tex, NULL, &dst);
+    }
+}
+
+static void
+draw_glyph(SDL_Renderer *renderer, const struct sc_glyph *g, const RECT *r,
+           uint32_t rgb) {
+    draw_glyph_rotated(renderer, g, r, rgb, 0);
+}
+
+// Portrait | landscape: a segmented control, the selected segment (if any)
+// highlighted
+static void
+draw_orientation_segments(SDL_Renderer *renderer, UINT dpi) {
+    const RECT *p = &tb.buttons[B_PORTRAIT];
+    const RECT *l = &tb.buttons[B_LANDSCAPE];
+    int inset = scaled(4, dpi);
+    int half_h = scaled(15, dpi);
+    int cy = (p->top + p->bottom) / 2;
+    RECT group = {p->left + inset, cy - half_h, l->right - inset, cy + half_h};
+    fill_rect(renderer, &group, COLOR_SEGMENTS);
+    for (int b = B_PORTRAIT; b <= B_LANDSCAPE; ++b) {
+        RECT seg = {b == B_PORTRAIT ? group.left : l->left, group.top,
+                    b == B_PORTRAIT ? p->right : group.right, group.bottom};
+        bool on = tb.toggles[b];
+        bool hover = tb.hover == b;
+        if (on) {
+            fill_rect(renderer, &seg, COLOR_SEGMENT_ON);
+        } else if (hover) {
+            fill_rect(renderer, &seg, COLOR_SEGMENT_HOVER);
+        }
+        uint32_t rgb = on ? COLOR_TOGGLE_ON
+                          : hover ? COLOR_TOGGLE_OFF_HOVER : COLOR_TOGGLE_OFF;
+        draw_glyph_rotated(renderer, &tb.glyphs[G_PHONE], &seg, rgb,
+                           b == B_LANDSCAPE ? 90 : 0);
+    }
 }
 
 void
@@ -1052,7 +1098,11 @@ sc_titlebar_render(SDL_Renderer *renderer) {
     }
 
     bool zoomed = IsZoomed(tb.hwnd);
+    draw_orientation_segments(renderer, dpi);
     for (int b = 0; b < B_COUNT; ++b) {
+        if (b == B_PORTRAIT || b == B_LANDSCAPE) {
+            continue; // drawn above
+        }
         const RECT *r = &tb.buttons[b];
         bool hover = tb.hover == b;
         bool pressed = tb.pressed == b && hover;
@@ -1070,9 +1120,9 @@ sc_titlebar_render(SDL_Renderer *renderer) {
         if (b < B_MIN) {
             bool on = tb.toggles[b];
             static const int on_glyphs[] = {G_AUDIO_ON, G_SCREEN_OFF_ON,
-                                            G_LOCK_ON, G_ROTATE};
+                                            G_LOCK_ON, G_PHONE, G_PHONE};
             static const int off_glyphs[] = {G_AUDIO_OFF, G_SCREEN_OFF_OFF,
-                                             G_LOCK_OFF, G_ROTATE};
+                                             G_LOCK_OFF, G_PHONE, G_PHONE};
             glyph = on ? on_glyphs[b] : off_glyphs[b];
             rgb = on ? COLOR_TOGGLE_ON
                      : hover ? COLOR_TOGGLE_OFF_HOVER : COLOR_TOGGLE_OFF;

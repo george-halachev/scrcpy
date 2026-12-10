@@ -639,8 +639,12 @@ sc_input_manager_process_key(struct sc_input_manager *im,
                     return;
                 case SDLK_R:
                     if (!repeat && !shift && down && !paused) {
-                        rotate_device(im);
-                        sc_screen_on_rotate(im->screen);
+                        if (im->screen) {
+                            // Lock the other orientation (title bar state)
+                            sc_screen_toggle_orientation_lock(im->screen);
+                        } else {
+                            rotate_device(im);
+                        }
                     }
                     return;
                 case SDLK_K:

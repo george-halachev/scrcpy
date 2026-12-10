@@ -712,7 +712,7 @@ sc_screen_init(struct sc_screen *screen,
     }
 #endif
     screen->custom_titlebar = false;
-    screen->rotation_held = false;
+    screen->orientation_lock = SC_DEVICE_ORIENTATION_LOCK_NONE;
     screen->screen_off_while_shown = params->screen_off_while_shown;
     screen->lock_on_hide = params->lock_on_hide;
     screen->toggles_file = NULL;
@@ -1664,13 +1664,42 @@ sc_screen_update_toggles(struct sc_screen *screen) {
                            screen->screen_off_while_shown);
     sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE,
                            screen->lock_on_hide);
-    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_ROTATE, screen->rotation_held);
+    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_PORTRAIT,
+            screen->orientation_lock == SC_DEVICE_ORIENTATION_LOCK_PORTRAIT);
+    sc_titlebar_set_toggle(SC_TITLEBAR_TOGGLE_LANDSCAPE,
+            screen->orientation_lock == SC_DEVICE_ORIENTATION_LOCK_LANDSCAPE);
+}
+
+static void
+sc_screen_set_orientation_lock(struct sc_screen *screen, uint8_t lock) {
+    if (!screen->controller || screen->camera || screen->video_paused) {
+        return;
+    }
+    struct sc_control_msg msg;
+    msg.type = SC_CONTROL_MSG_TYPE_SET_ORIENTATION_LOCK;
+    msg.set_orientation_lock.lock = lock;
+    if (!sc_controller_push_msg(screen->controller, &msg)) {
+        LOGW("Could not request 'set orientation lock'");
+        return;
+    }
+    screen->orientation_lock = lock;
+    sc_screen_update_toggles(screen);
 }
 
 void
-sc_screen_on_rotate(struct sc_screen *screen) {
-    screen->rotation_held = true;
-    sc_screen_update_toggles(screen);
+sc_screen_toggle_orientation_lock(struct sc_screen *screen) {
+    uint8_t lock;
+    if (screen->orientation_lock == SC_DEVICE_ORIENTATION_LOCK_PORTRAIT) {
+        lock = SC_DEVICE_ORIENTATION_LOCK_LANDSCAPE;
+    } else if (screen->orientation_lock == SC_DEVICE_ORIENTATION_LOCK_LANDSCAPE) {
+        lock = SC_DEVICE_ORIENTATION_LOCK_PORTRAIT;
+    } else {
+        // The other orientation than the current one
+        bool landscape = screen->frame_size.width > screen->frame_size.height;
+        lock = landscape ? SC_DEVICE_ORIENTATION_LOCK_PORTRAIT
+                         : SC_DEVICE_ORIENTATION_LOCK_LANDSCAPE;
+    }
+    sc_screen_set_orientation_lock(screen, lock);
 }
 
 // Toggles file: "audio=0|1", "screen_off=0|1", "lock_on_hide=0|1" lines
@@ -1727,16 +1756,17 @@ sc_screen_titlebar_action(struct sc_screen *screen, int action) {
                                          ? "Phone screen: dark"
                                          : "Phone screen: on");
             break;
-        case SC_TITLEBAR_TOGGLE_ROTATE:
-            if (screen->controller && !screen->camera && !screen->video_paused) {
-                struct sc_control_msg msg;
-                msg.type = SC_CONTROL_MSG_TYPE_ROTATE_DEVICE;
-                if (!sc_controller_push_msg(screen->controller, &msg)) {
-                    LOGW("Could not request device rotation");
-                }
-                sc_screen_on_rotate(screen);
-            }
+        case SC_TITLEBAR_TOGGLE_PORTRAIT:
+        case SC_TITLEBAR_TOGGLE_LANDSCAPE: {
+            uint8_t lock = action == SC_TITLEBAR_TOGGLE_PORTRAIT
+                         ? SC_DEVICE_ORIENTATION_LOCK_PORTRAIT
+                         : SC_DEVICE_ORIENTATION_LOCK_LANDSCAPE;
+            // Clicking the selected one unlocks
+            sc_screen_set_orientation_lock(screen,
+                    screen->orientation_lock == lock
+                        ? SC_DEVICE_ORIENTATION_LOCK_NONE : lock);
             return;
+        }
         case SC_TITLEBAR_TOGGLE_LOCK_ON_HIDE:
             screen->lock_on_hide = !screen->lock_on_hide;
             sc_screen_show_toast(screen, screen->lock_on_hide
@@ -1760,9 +1790,9 @@ sc_screen_set_video_paused(struct sc_screen *screen, bool paused) {
 
     screen->video_paused = paused;
 
-    if (paused && screen->rotation_held) {
-        // The device restores its previous orientation when the video is paused
-        screen->rotation_held = false;
+    if (paused && screen->orientation_lock != SC_DEVICE_ORIENTATION_LOCK_NONE) {
+        // The device restores its orientation setting when the video is paused
+        screen->orientation_lock = SC_DEVICE_ORIENTATION_LOCK_NONE;
         sc_screen_update_toggles(screen);
     }
 

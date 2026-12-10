@@ -37,6 +37,11 @@ public final class ControlMessage {
     public static final int TYPE_SET_IME_SUBTYPE = 27;
     public static final int TYPE_SET_SHOW_OPTIONS = 28;
     public static final int TYPE_HEARTBEAT = 29;
+    public static final int TYPE_SET_ORIENTATION_LOCK = 30;
+
+    public static final int ORIENTATION_LOCK_NONE = 0;
+    public static final int ORIENTATION_LOCK_PORTRAIT = 1;
+    public static final int ORIENTATION_LOCK_LANDSCAPE = 2;
 
     public static final int SHOW_OPTION_SCREEN_OFF = 1;
     public static final int SHOW_OPTION_LOCK_ON_HIDE = 2;
@@ -180,6 +185,13 @@ public final class ControlMessage {
         ControlMessage msg = new ControlMessage();
         msg.type = TYPE_START_APP;
         msg.text = name;
+        return msg;
+    }
+
+    public static ControlMessage createSetOrientationLock(int lock) {
+        ControlMessage msg = new ControlMessage();
+        msg.type = TYPE_SET_ORIENTATION_LOCK;
+        msg.id = lock;
         return msg;
     }
 

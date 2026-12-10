@@ -69,6 +69,8 @@ public class ControlMessageReader {
                 return ControlMessage.createSetVideoPaused(dis.readBoolean());
             case ControlMessage.TYPE_SET_AUDIO_PAUSED:
                 return ControlMessage.createSetAudioPaused(dis.readBoolean());
+            case ControlMessage.TYPE_SET_ORIENTATION_LOCK:
+                return ControlMessage.createSetOrientationLock(dis.readUnsignedByte());
             case ControlMessage.TYPE_SET_SHOW_OPTIONS:
                 return ControlMessage.createSetShowOptions(dis.readUnsignedByte());
             case ControlMessage.TYPE_SET_IME_SUBTYPE:

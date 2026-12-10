@@ -57,6 +57,13 @@ enum sc_control_msg_type {
     SC_CONTROL_MSG_TYPE_SET_IME_SUBTYPE,
     SC_CONTROL_MSG_TYPE_SET_SHOW_OPTIONS,
     SC_CONTROL_MSG_TYPE_HEARTBEAT,
+    SC_CONTROL_MSG_TYPE_SET_ORIENTATION_LOCK,
+};
+
+enum sc_device_orientation_lock {
+    SC_DEVICE_ORIENTATION_LOCK_NONE, // the device setting (auto-rotation or not)
+    SC_DEVICE_ORIENTATION_LOCK_PORTRAIT,
+    SC_DEVICE_ORIENTATION_LOCK_LANDSCAPE,
 };
 
 #define SC_SHOW_OPTION_SCREEN_OFF 1
@@ -149,6 +156,9 @@ struct sc_control_msg {
         struct {
             uint8_t flags; // SC_SHOW_OPTION_*
         } set_show_options;
+        struct {
+            uint8_t lock; // enum sc_device_orientation_lock
+        } set_orientation_lock;
         struct {
             uint16_t width;
             uint16_t height;
