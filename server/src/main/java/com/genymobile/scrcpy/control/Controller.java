@@ -1315,7 +1315,7 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
                 setUhidAttached(!videoPaused);
                 if (!videoPaused) {
                     setScreenOffWhileShown(true);
-                } else if (lockOnHide) {
+                } else if (lockOnHide && lockedOnHide) {
                     // Hidden during the unlock (which may have completed after the lock): lock again
                     lockDevice();
                 }
@@ -1339,6 +1339,10 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     private boolean uhidDetached;
     private boolean uhidClosed;
     private volatile boolean videoPaused;
+    // The client resumed the video (the window was shown) since the last pause: hiding it may lock the device
+    private boolean shownByClient;
+    // The device was locked on the last hide (an unlock completing after it locks again)
+    private volatile boolean lockedOnHide;
 
     private void setImeSubtype(int hash) {
         // Switch the input method language (for example to match the computer keyboard layout); with a hardware
@@ -1470,10 +1474,18 @@ public class Controller implements AsyncProcessor, VirtualDisplayListener {
     }
 
     private void setVideoPaused(boolean paused) {
+        // Lock on hide only on a shown -> hidden transition requested by the client: not when a session starts hidden
+        // (--start-hidden, a background reconnect while the device is in use) nor on repeated pause requests
+        boolean wasShown = shownByClient;
+        shownByClient = !paused;
+        if (!paused) {
+            lockedOnHide = false;
+        }
         videoPaused = paused;
         if (paused) {
             setUhidAttached(false);
-            if (lockOnHide && displayId == 0) {
+            if (lockOnHide && displayId == 0 && wasShown) {
+                lockedOnHide = true;
                 lockDevice();
             } else {
                 setScreenOffWhileShown(false);
