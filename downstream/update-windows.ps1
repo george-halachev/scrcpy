@@ -18,7 +18,7 @@ param(
     [switch]$NoRebase,
     [switch]$NoDeploy,
     [string]$DeployRoot = 'D:\Software\Portable\Android-tools\scrcpy',
-    [string]$Msys2 = 'C:\msys64'
+    [string]$Msys2 = 'D:\Software\Portable\msys64'
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
